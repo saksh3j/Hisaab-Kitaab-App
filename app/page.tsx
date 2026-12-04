@@ -6,15 +6,20 @@ import { toast } from "sonner";
 import { HomePage } from "@/components/home-page";
 import { MemberDetail } from "@/components/member-detail";
 import { useBackHandler } from "@/hooks/use-back-handler";
+import { AvatarData } from "@/lib/avatar";
 import {
   Member,
   AppState,
+  CategoryItem,
   ThemePreference,
   TransactionCategory,
   TransactionSplit,
   TransactionEditUpdates,
+  addCustomCategory,
   clearAllAppData,
   clearMemberTransactions,
+  deleteCustomCategory,
+  getAllCategories,
   getInitialState,
   saveState,
   generateId,
@@ -102,16 +107,58 @@ export default function App() {
     updateState((prev) => ({ ...prev, userName: trimmedName }));
   };
 
-  const handleUpdateUserName = useCallback((name: string) => {
-    const trimmedName = name.trim();
-    if (!trimmedName) {
-      toast.error("Name cannot be empty.");
-      return;
-    }
-    if (updateState((prev) => ({ ...prev, userName: trimmedName }))) {
-      toast.success("Name updated.");
-    }
-  }, [updateState]);
+  const handleUpdateUserProfile = useCallback(
+    (name: string, avatar?: AvatarData) => {
+      const trimmedName = name.trim();
+      if (!trimmedName) {
+        toast.error("Name cannot be empty.");
+        return;
+      }
+      if (
+        updateState((prev) => ({
+          ...prev,
+          userName: trimmedName,
+          userAvatar: avatar,
+        }))
+      ) {
+        toast.success("Profile updated.");
+      }
+    },
+    [updateState],
+  );
+
+  // ── Categories ───────────────────────────────────────────
+  const allCategories = getAllCategories(state);
+
+  const handleAddCategory = useCallback(
+    (label: string): CategoryItem | null => {
+      const result = addCustomCategory(stateRef.current, label);
+      if (!result.ok) {
+        toast.error(result.error);
+        return null;
+      }
+
+      if (!updateState(() => result.state)) return null;
+      toast.success(`Category "${result.category.label}" added.`);
+      return result.category;
+    },
+    [updateState],
+  );
+
+  const handleDeleteCategory = useCallback(
+    (categoryId: string): boolean => {
+      const nextState = deleteCustomCategory(stateRef.current, categoryId);
+      if (!nextState) {
+        toast.error("This category cannot be deleted.");
+        return false;
+      }
+
+      if (!updateState(() => nextState)) return false;
+      toast.success("Category removed.");
+      return true;
+    },
+    [updateState],
+  );
 
   // ── Books ────────────────────────────────────────────────
   const handleAddBook = useCallback((name: string) => {
@@ -194,7 +241,7 @@ export default function App() {
 
   // ── Members ──────────────────────────────────────────────
   const handleAddMember = useCallback(
-    (name: string, email?: string) => {
+    (name: string, email?: string, avatar?: AvatarData) => {
       const activeBook = getActiveBook(stateRef.current);
       const normalizedName = name.trim().toLowerCase();
       const normalizedEmail = email?.trim().toLowerCase();
@@ -216,6 +263,7 @@ export default function App() {
         id: generateId(),
         name: capitalizedName,
         email: normalizedEmail,
+        avatar,
         transactions: [],
       };
       if (!updateState((prev) => ({
@@ -236,7 +284,7 @@ export default function App() {
   );
 
   const handleUpdateMember = useCallback(
-    (memberId: string, name: string, email: string) => {
+    (memberId: string, name: string, email: string, avatar?: AvatarData) => {
       const normalizedEmail = email.trim().toLowerCase();
       const normalizedName = name.trim();
       
@@ -253,7 +301,12 @@ export default function App() {
             ...book,
             members: book.members.map((member) =>
               member.id === memberId
-                ? { ...member, name: normalizedName, email: normalizedEmail }
+                ? {
+                    ...member,
+                    name: normalizedName,
+                    email: normalizedEmail,
+                    avatar,
+                  }
                 : member,
             ),
           };
@@ -262,7 +315,12 @@ export default function App() {
 
       setSelectedMember((prev) =>
         prev && prev.id === memberId
-          ? { ...prev, name: normalizedName, email: normalizedEmail }
+          ? {
+              ...prev,
+              name: normalizedName,
+              email: normalizedEmail,
+              avatar,
+            }
           : prev,
       );
       toast.success(`Details saved for ${normalizedName}.`);
@@ -289,6 +347,10 @@ export default function App() {
         splits.map((split) => [split.memberId, roundMoney(split.amount)]),
       );
       const normalizedDescription = description.trim() || "Transaction";
+      const categoryLabel = category
+        ? getAllCategories(stateRef.current).find((c) => c.id === category)
+            ?.label
+        : undefined;
 
       if (!updateState((prev) => ({
         ...prev,
@@ -307,6 +369,7 @@ export default function App() {
                 description: normalizedDescription,
                 date: new Date().toISOString(),
                 category,
+                categoryLabel,
                 isGroupTransaction: memberIds.length > 1,
                 splitWith:
                   memberIds.length > 1
@@ -645,6 +708,7 @@ export default function App() {
       <MemberDetail
         member={currentMember}
         members={activeBook.members}
+        categories={allCategories}
         userName={state.userName || ""}
         onBack={() => setSelectedMember(null)}
         onUpdateTransaction={handleUpdateTransaction}
@@ -654,6 +718,7 @@ export default function App() {
         onToggleTransactionCleared={handleToggleTransactionCleared}
         onDeleteMember={handleDeleteMember}
         onUpdateMember={handleUpdateMember}
+        onAddCategory={handleAddCategory}
       />
     );
   }
@@ -664,6 +729,7 @@ export default function App() {
       state={state}
       activeBook={activeBook}
       userName={state.userName || ""}
+      categories={allCategories}
       onSelectMember={setSelectedMember}
       onAddMember={handleAddMember}
       onAddTransaction={handleAddTransaction}
@@ -671,7 +737,9 @@ export default function App() {
       onSwitchBook={handleSwitchBook}
       onRenameBook={handleRenameBook}
       onDeleteBook={handleDeleteBook}
-      onUpdateUserName={handleUpdateUserName}
+      onUpdateUserProfile={handleUpdateUserProfile}
+      onAddCategory={handleAddCategory}
+      onDeleteCategory={handleDeleteCategory}
       onRestoreState={handleRestoreState}
       onClearAllData={handleClearAllData}
     />

@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import {
   Member,
+  CategoryItem,
   Transaction,
   TransactionCategory,
   TransactionEditUpdates,
@@ -36,6 +37,7 @@ import { useSwipeToClose } from "@/hooks/use-swipe-to-close";
 interface AddTransactionModalProps {
   isOpen: boolean;
   members: Member[];
+  categories?: CategoryItem[];
   mode: "payment" | "expense" | null;
   onClose: () => void;
   onAdd?: (
@@ -45,6 +47,7 @@ interface AddTransactionModalProps {
     splits: TransactionSplit[],
     category?: TransactionCategory,
   ) => void;
+  onAddCategory?: (label: string) => CategoryItem | null;
   editTransaction?: Transaction | null;
   editMemberId?: string;
   transactionActionMode?: "edit" | "move";
@@ -79,15 +82,18 @@ function isValidDateInput(value: string): boolean {
 export function AddTransactionModal({
   isOpen,
   members,
+  categories,
   mode,
   onClose,
   onAdd,
+  onAddCategory,
   editTransaction = null,
   editMemberId,
   transactionActionMode = "edit",
   onEditSave,
   onMoveConfirm,
 }: AddTransactionModalProps) {
+  const availableCategories = categories ?? CATEGORIES;
   const lastModeRef = useRef<"payment" | "expense">(mode ?? "payment");
   if (mode !== null) {
     lastModeRef.current = mode;
@@ -127,6 +133,9 @@ export function AddTransactionModal({
   >({});
   const [memberSearch, setMemberSearch] = useState("");
   const [submitError, setSubmitError] = useState("");
+  const [showInlineCategory, setShowInlineCategory] = useState(false);
+  const [inlineCategoryName, setInlineCategoryName] = useState("");
+  const [inlineCategoryError, setInlineCategoryError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const isSubmittingRef = useRef(false);
 
@@ -156,6 +165,9 @@ export function AddTransactionModal({
     setIsSubmitting(false);
     setShowMoveConfirm(false);
     setPendingMovePayload(null);
+    setShowInlineCategory(false);
+    setInlineCategoryName("");
+    setInlineCategoryError("");
 
     if (editTransaction) {
       setSubType(editTransaction.type === "dena" ? "received" : "gave");
@@ -459,6 +471,9 @@ export function AddTransactionModal({
         amount: roundMoney(amount),
         date: nextDate,
         category,
+        categoryLabel: category
+          ? availableCategories.find((item) => item.id === category)?.label
+          : undefined,
       };
 
       if (isMoveMode) {
@@ -538,7 +553,7 @@ export function AddTransactionModal({
     const desc =
       description.trim() ||
       (category
-        ? CATEGORIES.find((item) => item.id === category)?.label
+        ? availableCategories.find((item) => item.id === category)?.label
         : undefined) ||
       (displayMode === "payment" ? "Payment" : "Expense");
 
@@ -608,6 +623,27 @@ export function AddTransactionModal({
       isSubmittingRef.current = false;
       setIsSubmitting(false);
     }
+  };
+
+  const handleInlineCategorySave = () => {
+    if (!onAddCategory) return;
+    const trimmed = inlineCategoryName.trim();
+    if (!trimmed) {
+      setInlineCategoryError("Category name is required.");
+      return;
+    }
+
+    const created = onAddCategory(trimmed);
+    if (!created) {
+      setInlineCategoryError("Could not add category (check duplicates).");
+      return;
+    }
+
+    setCategory(created.id);
+    setInlineCategoryName("");
+    setInlineCategoryError("");
+    setShowInlineCategory(false);
+    setSubmitError("");
   };
 
   if (!transition.isMounted) return null;
@@ -758,11 +794,76 @@ export function AddTransactionModal({
             </div>
 
             <div>
-              <label className="mb-2 block text-xs text-muted-foreground">
-                Category
-              </label>
+              <div className="mb-2 flex items-center justify-between">
+                <label className="text-xs text-muted-foreground">
+                  Category
+                </label>
+                {onAddCategory && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowInlineCategory((prev) => !prev);
+                      setInlineCategoryName("");
+                      setInlineCategoryError("");
+                    }}
+                    aria-label="Add custom category"
+                    title="Add custom category"
+                    className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-border bg-muted/60 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground active:scale-95"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+
+              {showInlineCategory && (
+                <div className="mb-2.5 rounded-xl border border-border bg-muted/30 p-2.5 space-y-2">
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={inlineCategoryName}
+                      onChange={(e) => {
+                        setInlineCategoryName(e.target.value);
+                        setInlineCategoryError("");
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          handleInlineCategorySave();
+                        }
+                      }}
+                      placeholder="New category name..."
+                      className="flex-1 rounded-lg border border-border bg-input px-2.5 py-1.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+                      autoFocus
+                    />
+                    <button
+                      type="button"
+                      onClick={handleInlineCategorySave}
+                      className="rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground active:opacity-80"
+                    >
+                      Add
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowInlineCategory(false);
+                        setInlineCategoryName("");
+                        setInlineCategoryError("");
+                      }}
+                      className="rounded-lg bg-muted px-2.5 py-1.5 text-xs text-foreground"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                  {inlineCategoryError && (
+                    <p className="text-[11px] text-danger">
+                      {inlineCategoryError}
+                    </p>
+                  )}
+                </div>
+              )}
+
               <div className="flex flex-wrap gap-1.5">
-                {CATEGORIES.map((cat) => (
+                {availableCategories.map((cat) => (
                   <button
                     key={cat.id}
                     type="button"

@@ -15,17 +15,22 @@ import {
   Info,
   Moon,
   Palette,
+  Pencil,
+  Plus,
   Settings,
   Sun,
+  Tag,
   Trash2,
   Upload,
   X,
 } from "lucide-react";
 import {
   AppState,
+  CategoryItem,
   ThemePreference,
   parseBackupWithPreferences,
 } from "@/lib/store";
+import { Avatar } from "@/components/avatar";
 import {
   AppDataStats,
   downloadBackup,
@@ -40,6 +45,7 @@ type SidebarView =
   | "root"
   | "customization"
   | "theme"
+  | "categories"
   | "settings"
   | "backup"
   | "storage"
@@ -51,9 +57,13 @@ interface NavigationSidebarProps {
   userName: string;
   activeBookName: string;
   membersCount: number;
+  categories: CategoryItem[];
   edgeDragOffset: number | null;
   onClose: () => void;
   onOpenBooks: () => void;
+  onOpenProfile: () => void;
+  onAddCategory: (label: string) => CategoryItem | null;
+  onDeleteCategory: (categoryId: string) => boolean;
   onRestoreState: (
     restoredState: AppState,
     restoredTheme?: ThemePreference,
@@ -77,6 +87,10 @@ const VIEW_META: Record<
   theme: {
     title: "App Theme",
     subtitle: "Choose how Hisaab Kitaab looks on this device.",
+  },
+  categories: {
+    title: "Manage Categories",
+    subtitle: "Add or remove custom transaction categories.",
   },
   settings: {
     title: "Settings",
@@ -102,15 +116,21 @@ export function NavigationSidebar({
   userName,
   activeBookName,
   membersCount,
+  categories,
   edgeDragOffset,
   onClose,
   onOpenBooks,
+  onOpenProfile,
+  onAddCategory,
+  onDeleteCategory,
   onRestoreState,
   onClearAllData,
 }: NavigationSidebarProps) {
   const { resolvedTheme, setTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
   const [viewStack, setViewStack] = useState<SidebarView[]>(["root"]);
+  const [newCategoryName, setNewCategoryName] = useState("");
+  const [categoryError, setCategoryError] = useState("");
   const [restoreError, setRestoreError] = useState("");
   const [pendingRestore, setPendingRestore] = useState<{
     state: AppState;
@@ -129,6 +149,8 @@ export function NavigationSidebar({
     if (isOpen) {
       setViewStack(["root"]);
       setRestoreError("");
+      setNewCategoryName("");
+      setCategoryError("");
     }
   }, [isOpen]);
 
@@ -374,9 +396,23 @@ export function NavigationSidebar({
                       <p className="truncate text-sm font-bold text-foreground">
                         Hisaab Kitaab
                       </p>
-                      <p className="truncate text-xs text-muted-foreground">
-                        Hi, {userName}
-                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onOpenProfile();
+                        }}
+                        className="mt-0.5 inline-flex max-w-full items-center gap-1.5 rounded-full text-left text-xs text-muted-foreground transition-colors hover:text-foreground"
+                      >
+                        <Avatar
+                          name={userName}
+                          avatar={state.userAvatar}
+                          size="xs"
+                          className="h-4 w-4"
+                        />
+                        <span className="truncate">Hi, {userName}</span>
+                        <Pencil className="h-2.5 w-2.5 shrink-0 opacity-70" />
+                      </button>
                     </div>
                   </div>
                   <button
@@ -499,7 +535,7 @@ export function NavigationSidebar({
                 {/* Nested Sidebar View Content */}
                 <div className="app-scrollbar flex-1 overflow-y-auto px-3 py-3">
                   {currentView === "customization" && (
-                    <div className="overflow-hidden rounded-2xl border border-border bg-background">
+                    <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-background">
                       <button
                         type="button"
                         onClick={() => pushView("theme")}
@@ -520,6 +556,136 @@ export function NavigationSidebar({
                         </span>
                         <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
                       </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCategoryError("");
+                          setNewCategoryName("");
+                          pushView("categories");
+                        }}
+                        className="flex w-full items-center gap-3 px-3.5 py-3 text-left transition-colors hover:bg-muted/40 active:bg-muted/60"
+                      >
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-teal-500/20 bg-teal-500/15 text-teal-600 dark:text-teal-400">
+                          <Tag className="h-4 w-4" />
+                        </div>
+                        <span className="flex-1 text-sm font-medium text-foreground">
+                          Manage Categories
+                        </span>
+                        <span className="rounded-full bg-teal-500/10 px-2 py-0.5 text-[11px] font-medium text-teal-700 dark:text-teal-300">
+                          {categories.length}
+                        </span>
+                        <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+                      </button>
+                    </div>
+                  )}
+
+                  {currentView === "categories" && (
+                    <div className="space-y-4">
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          const trimmed = newCategoryName.trim();
+                          if (!trimmed) {
+                            setCategoryError("Category name is required.");
+                            return;
+                          }
+                          const created = onAddCategory(trimmed);
+                          if (!created) {
+                            setCategoryError(
+                              `"${trimmed}" category already exists.`,
+                            );
+                            return;
+                          }
+                          setNewCategoryName("");
+                          setCategoryError("");
+                        }}
+                        className="space-y-2"
+                      >
+                        <div className="flex gap-2">
+                          <input
+                            type="text"
+                            value={newCategoryName}
+                            onChange={(e) => {
+                              setNewCategoryName(e.target.value);
+                              setCategoryError("");
+                            }}
+                            placeholder="New category name..."
+                            className="flex-1 rounded-xl border border-border bg-input px-3 py-2 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+                          />
+                          <button
+                            type="submit"
+                            className="inline-flex items-center gap-1 rounded-xl bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground active:opacity-80"
+                          >
+                            <Plus className="h-3.5 w-3.5" />
+                            <span>Add</span>
+                          </button>
+                        </div>
+                        {categoryError && (
+                          <p className="text-[11px] text-danger">
+                            {categoryError}
+                          </p>
+                        )}
+                      </form>
+
+                      {categories.some((c) => c.isCustom) && (
+                        <div className="space-y-1.5">
+                          <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                            Custom Categories
+                          </p>
+                          <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-background">
+                            {categories
+                              .filter((c) => c.isCustom)
+                              .map((cat) => (
+                                <div
+                                  key={cat.id}
+                                  className="flex items-center justify-between gap-2 px-3 py-2.5"
+                                >
+                                  <div className="flex min-w-0 items-center gap-2">
+                                    <span className="text-sm">{cat.icon}</span>
+                                    <span className="truncate text-xs font-medium text-foreground">
+                                      {cat.label}
+                                    </span>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => onDeleteCategory(cat.id)}
+                                    aria-label={`Delete ${cat.label} category`}
+                                    className="rounded-lg p-1.5 text-danger transition-colors hover:bg-danger/10"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </button>
+                                </div>
+                              ))}
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="space-y-1.5">
+                        <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                          Default Categories
+                        </p>
+                        <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-background">
+                          {categories
+                            .filter((c) => !c.isCustom)
+                            .map((cat) => (
+                              <div
+                                key={cat.id}
+                                className="flex items-center justify-between gap-2 px-3 py-2"
+                              >
+                                <div className="flex min-w-0 items-center gap-2">
+                                  <span className="text-sm">{cat.icon}</span>
+                                  <span className="truncate text-xs font-medium text-foreground">
+                                    {cat.label}
+                                  </span>
+                                </div>
+                                <span className="text-[10px] font-medium text-muted-foreground">
+                                  {cat.id === "other" ? "Permanent" : "Default"}
+                                </span>
+                              </div>
+                            ))}
+                        </div>
+                      </div>
                     </div>
                   )}
 

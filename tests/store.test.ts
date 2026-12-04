@@ -2,21 +2,31 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   AppState,
   STORAGE_KEY,
+  addCustomCategory,
   applyDateInputValue,
   calculateBalance,
   calculateTransactionSummary,
   clearAllAppData,
   clearMemberTransactions,
   createBackup,
+  deleteCustomCategory,
   formatDate,
+  getAllCategories,
   migrateState,
   moveMemberTransaction,
   parseBackup,
   parseBackupWithPreferences,
+  resolveTransactionCategory,
   saveState,
   toDateInputValue,
   updateMemberTransaction,
 } from "../lib/store";
+import {
+  AVATAR_BG_COLORS,
+  AVATAR_PRESETS,
+  getDefaultAvatarForName,
+  resolveAvatarSrc,
+} from "../lib/avatar";
 import {
   formatStorageSize,
   getAppDataStats,
@@ -418,5 +428,104 @@ describe("settings storage, backup validation, and clear all data", () => {
     expect(resetState.books).toHaveLength(1);
     expect(resetState.books[0].members).toEqual([]);
     expect(resetState.userName).toBeUndefined();
+  });
+});
+
+describe("avatars and custom categories", () => {
+  it("resolves default and preset avatars locally and preserves them in backups", () => {
+    expect(AVATAR_PRESETS.length).toBeGreaterThanOrEqual(20);
+    expect(AVATAR_BG_COLORS.length).toBeGreaterThanOrEqual(5);
+
+    const defaultAvatar = getDefaultAvatarForName("Aman");
+    expect(defaultAvatar.kind).toBe("preset");
+    const svgUri = resolveAvatarSrc("Aman", undefined);
+    expect(svgUri.startsWith("data:image/svg+xml")).toBe(true);
+
+    const stateWithAvatars: AppState = {
+      ...state,
+      userName: "Saksham",
+      userAvatar: {
+        kind: "preset",
+        presetId: "Aarav",
+        bgColor: AVATAR_BG_COLORS[0].hex,
+      },
+      books: [
+        {
+          ...state.books[0],
+          members: [
+            {
+              ...state.books[0].members[0],
+              avatar: { kind: "upload", dataUrl: "data:image/webp;base64,AAAA" },
+            },
+          ],
+        },
+      ],
+    };
+
+    const restored = parseBackup(createBackup(stateWithAvatars));
+    expect(restored?.userAvatar).toEqual(stateWithAvatars.userAvatar);
+    expect(restored?.books[0].members[0].avatar).toEqual(
+      stateWithAvatars.books[0].members[0].avatar,
+    );
+  });
+
+  it("adds and deletes custom categories while protecting defaults and historical labels", () => {
+    expect(addCustomCategory(state, "   ").ok).toBe(false);
+    expect(addCustomCategory(state, "FOOD").ok).toBe(false);
+
+    const added = addCustomCategory(state, "Gym");
+    expect(added.ok).toBe(true);
+    if (!added.ok) return;
+
+    expect(addCustomCategory(added.state, "gym").ok).toBe(false);
+    expect(getAllCategories(added.state).some((c) => c.label === "Gym")).toBe(
+      true,
+    );
+
+    const withHistoryTxn: AppState = {
+      ...added.state,
+      books: [
+        {
+          ...added.state.books[0],
+          members: [
+            {
+              ...added.state.books[0].members[0],
+              transactions: [
+                ...added.state.books[0].members[0].transactions,
+                {
+                  id: "txn-gym",
+                  type: "lena",
+                  amount: 500,
+                  description: "Monthly pass",
+                  date: "2026-04-01T10:00:00.000Z",
+                  category: added.category.id,
+                  categoryLabel: added.category.label,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+
+    // Permanent 'other' and default categories cannot be deleted
+    expect(deleteCustomCategory(withHistoryTxn, "other")).toBeNull();
+    expect(deleteCustomCategory(withHistoryTxn, "food")).toBeNull();
+
+    // Deleting custom category removes it from future selection but keeps historical label intact
+    const afterDelete = deleteCustomCategory(withHistoryTxn, added.category.id);
+    expect(afterDelete).not.toBeNull();
+    expect(
+      getAllCategories(afterDelete!).some((c) => c.id === added.category.id),
+    ).toBe(false);
+
+    const historicalTxn = afterDelete!.books[0].members[0].transactions.find(
+      (t) => t.id === "txn-gym",
+    )!;
+    const resolved = resolveTransactionCategory(
+      historicalTxn,
+      getAllCategories(afterDelete!),
+    );
+    expect(resolved?.label).toBe("Gym");
   });
 });

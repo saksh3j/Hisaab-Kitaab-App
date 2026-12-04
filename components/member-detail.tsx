@@ -2,11 +2,12 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import { AvatarData } from "@/lib/avatar";
 import {
   Member,
+  CategoryItem,
   Transaction,
   TransactionEditUpdates,
-  CATEGORIES,
   calculateBalance,
   calculateTransactionSummary,
   formatCurrency,
@@ -14,8 +15,10 @@ import {
   formatTransactionMonth,
   getTransactionMonthKey,
   isTransactionCleared,
+  resolveTransactionCategory,
   roundMoney,
 } from "@/lib/store";
+import { Avatar } from "./avatar";
 import { MonthFilterSheet } from "./month-filter-sheet";
 import { AddMemberModal } from "./add-member-modal";
 import { AddTransactionModal } from "./add-transaction-modal";
@@ -44,6 +47,7 @@ import { useSwipeToClose } from "@/hooks/use-swipe-to-close";
 interface MemberDetailProps {
   member: Member;
   members: Member[];
+  categories: CategoryItem[];
   userName: string;
   onBack: () => void;
   onUpdateTransaction: (
@@ -64,7 +68,13 @@ interface MemberDetailProps {
     shouldClear: boolean,
   ) => void;
   onDeleteMember: () => void;
-  onUpdateMember: (memberId: string, name: string, email: string) => void;
+  onUpdateMember: (
+    memberId: string,
+    name: string,
+    email: string,
+    avatar?: AvatarData,
+  ) => void;
+  onAddCategory?: (label: string) => CategoryItem | null;
 }
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -92,6 +102,7 @@ function getDialogTransitionStyles(isVisible: boolean): {
 export function MemberDetail({
   member,
   members,
+  categories,
   userName,
   onBack,
   onUpdateTransaction,
@@ -101,6 +112,7 @@ export function MemberDetail({
   onToggleTransactionCleared,
   onDeleteMember,
   onUpdateMember,
+  onAddCategory,
 }: MemberDetailProps) {
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showClearAllConfirm, setShowClearAllConfirm] = useState(false);
@@ -460,8 +472,7 @@ export function MemberDetail({
       y: number,
     ) => {
       const categoryLabel =
-        CATEGORIES.find((item) => item.id === transaction.category)?.label ??
-        "General";
+        resolveTransactionCategory(transaction, categories)?.label ?? "General";
       const transactionNote = isTransactionCleared(transaction)
         ? `${cleanText(transaction.description)} [Cleared]`
         : cleanText(transaction.description);
@@ -1001,6 +1012,7 @@ export function MemberDetail({
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
+          <Avatar name={member.name} avatar={member.avatar} size="sm" />
           <div className="flex-1 min-w-0">
             <h1 className="font-semibold truncate">{member.name}</h1>
             {member.email && (
@@ -1170,6 +1182,7 @@ export function MemberDetail({
                 <TransactionItem
                   key={transaction.id}
                   transaction={transaction}
+                  categories={categories}
                   outstandingBalance={
                     outstandingAfterTransaction.get(transaction.id) ?? 0
                   }
@@ -1599,7 +1612,9 @@ export function MemberDetail({
       <AddTransactionModal
         isOpen={transactionModalState !== null}
         members={members}
+        categories={categories}
         mode="payment"
+        onAddCategory={onAddCategory}
         editTransaction={transactionModalState?.transaction ?? null}
         editMemberId={member.id}
         transactionActionMode={transactionModalState?.actionMode ?? "edit"}
@@ -1630,8 +1645,9 @@ export function MemberDetail({
         mode="edit"
         initialName={member.name}
         initialEmail={member.email || ""}
-        onAdd={(name, email) => {
-          onUpdateMember(member.id, name, email || "");
+        initialAvatar={member.avatar}
+        onAdd={(name, email, avatar) => {
+          onUpdateMember(member.id, name, email || "", avatar);
         }}
       />
     </div>
@@ -1723,18 +1739,18 @@ function TransactionActionMenuItems({
 
 function TransactionItem({
   transaction,
+  categories,
   outstandingBalance,
   onOpenMenu,
 }: {
   transaction: Transaction;
+  categories: CategoryItem[];
   outstandingBalance: number;
   onOpenMenu: (triggerEl: HTMLButtonElement) => void;
 }) {
   const isLena = transaction.type === "lena";
   const isCleared = isTransactionCleared(transaction);
-  const cat = transaction.category
-    ? CATEGORIES.find((c) => c.id === transaction.category)
-    : null;
+  const cat = resolveTransactionCategory(transaction, categories);
 
   return (
     <div

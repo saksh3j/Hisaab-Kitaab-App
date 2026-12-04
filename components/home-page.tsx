@@ -2,14 +2,15 @@
 
 import { useState, useMemo, useRef, useEffect } from "react";
 import { toast } from "sonner";
+import { AvatarData } from "@/lib/avatar";
 import {
   Member,
   Book,
   AppState,
+  CategoryItem,
   ThemePreference,
   TransactionCategory,
   TransactionSplit,
-  CATEGORIES,
   calculateBalance,
   formatCurrency,
   formatSignedCurrency,
@@ -17,12 +18,15 @@ import {
   formatTransactionMonth,
   getTransactionMonthKey,
   isTransactionCleared,
+  resolveTransactionCategory,
 } from "@/lib/store";
+import { Avatar } from "./avatar";
 import { MemberCard } from "./member-card";
 import { AddMemberModal } from "./add-member-modal";
 import { AddTransactionModal } from "./add-transaction-modal";
 import { MonthFilterSheet } from "./month-filter-sheet";
 import { NavigationSidebar } from "./navigation-sidebar";
+import { ProfileModal } from "./profile-modal";
 import { useBackHandler } from "@/hooks/use-back-handler";
 import { useModalTransition } from "@/hooks/use-modal-transition";
 import { useSwipeToClose } from "@/hooks/use-swipe-to-close";
@@ -47,8 +51,9 @@ interface HomePageProps {
   state: AppState;
   activeBook: Book;
   userName: string;
+  categories: CategoryItem[];
   onSelectMember: (member: Member) => void;
-  onAddMember: (name: string, email?: string) => void;
+  onAddMember: (name: string, email?: string, avatar?: AvatarData) => void;
   onAddTransaction: (
     type: "lena" | "dena",
     amount: number,
@@ -60,7 +65,9 @@ interface HomePageProps {
   onSwitchBook: (bookId: string) => void;
   onRenameBook: (bookId: string, name: string) => void;
   onDeleteBook: (bookId: string) => void;
-  onUpdateUserName: (name: string) => void;
+  onUpdateUserProfile: (name: string, avatar?: AvatarData) => void;
+  onAddCategory: (label: string) => CategoryItem | null;
+  onDeleteCategory: (categoryId: string) => boolean;
   onRestoreState: (
     restoredState: AppState,
     restoredTheme?: ThemePreference,
@@ -72,6 +79,7 @@ export function HomePage({
   state,
   activeBook,
   userName,
+  categories,
   onSelectMember,
   onAddMember,
   onAddTransaction,
@@ -79,12 +87,15 @@ export function HomePage({
   onSwitchBook,
   onRenameBook,
   onDeleteBook,
-  onUpdateUserName,
+  onUpdateUserProfile,
+  onAddCategory,
+  onDeleteCategory,
   onRestoreState,
   onClearAllData,
 }: HomePageProps) {
   const [search, setSearch] = useState("");
   const [showAddMember, setShowAddMember] = useState(false);
+  const [showProfileModal, setShowProfileModal] = useState(false);
   const [transactionMode, setTransactionMode] = useState<
     "payment" | "expense" | null
   >(null);
@@ -96,8 +107,6 @@ export function HomePage({
   const [editingBookId, setEditingBookId] = useState<string | null>(null);
   const [editingBookName, setEditingBookName] = useState("");
   const [bookToDelete, setBookToDelete] = useState<Book | null>(null);
-  const [isEditingName, setIsEditingName] = useState(false);
-  const [tempUserName, setTempUserName] = useState(userName);
   const [showHistoryFilter, setShowHistoryFilter] = useState(false);
   const [selectedHistoryMonth, setSelectedHistoryMonth] = useState("all");
   const [showSidebar, setShowSidebar] = useState(false);
@@ -345,67 +354,32 @@ export function HomePage({
                 <Menu className="h-4 w-4" />
               </button>
 
-              {isEditingName ? (
-                <div className="flex max-w-xs flex-1 items-center gap-2">
-                  <input
-                    autoFocus
-                    value={tempUserName}
-                    onChange={(e) => setTempUserName(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        onUpdateUserName(tempUserName);
-                        setIsEditingName(false);
-                      }
-                      if (e.key === "Escape") {
-                        setTempUserName(userName);
-                        setIsEditingName(false);
-                      }
-                    }}
-                    className="bg-muted border border-border rounded-lg px-2 py-1 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-primary/20 flex-1 text-center"
-                  />
-                  <button
-                    onClick={() => {
-                      onUpdateUserName(tempUserName);
-                      setIsEditingName(false);
-                    }}
-                    className="p-1 rounded-lg bg-success/10 text-success hover:bg-success/20 transition-colors shrink-0"
-                  >
-                    <Check className="w-3 h-3" />
-                  </button>
+              <button
+                type="button"
+                onClick={() => setShowProfileModal(true)}
+                className="group inline-flex min-w-0 items-center gap-2 rounded-full border border-border/60 bg-card/70 py-1 pr-3 pl-1.5 text-left shadow-sm transition-colors hover:bg-muted/40 active:scale-[0.99]"
+              >
+                <Avatar name={userName} avatar={state.userAvatar} size="xs" />
+                <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-muted-foreground shrink-0">
+                  Welcome
+                </p>
+                <div className="flex min-w-0 items-center gap-1">
+                  <h2 className="truncate text-sm font-semibold text-foreground">
+                    {userName}
+                  </h2>
+                  <span className="shrink-0 text-sm">👋</span>
+                  <Pencil className="w-2.5 h-2.5 text-muted-foreground opacity-60 group-hover:opacity-100 transition-opacity shrink-0" />
                 </div>
-              ) : (
-                <div className="group inline-flex min-w-0 items-center gap-2 rounded-full border border-border/60 bg-card/70 px-3 py-1.5 text-left shadow-sm">
-                  <p className="text-[10px] font-semibold uppercase tracking-[0.24em] text-muted-foreground shrink-0">
-                    Welcome
-                  </p>
-                  <div className="flex min-w-0 items-center gap-1">
-                    <h2 className="truncate text-sm font-semibold text-foreground">
-                      {userName}
-                    </h2>
-                    <span className="shrink-0 text-sm">👋</span>
-                    <button
-                      onClick={() => {
-                        setTempUserName(userName);
-                        setIsEditingName(true);
-                      }}
-                      className="p-0.5 rounded-md hover:bg-muted text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity shrink-0"
-                    >
-                      <Pencil className="w-2 h-2.5" />
-                    </button>
-                  </div>
-                </div>
-              )}
+              </button>
             </div>
 
-            {!isEditingName && (
-              <button
-                onClick={() => setShowAddMember(true)}
-                className="flex shrink-0 items-center gap-1.5 px-3 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-bold shadow-md shadow-primary/10 active:scale-95 transition-all"
-              >
-                <UserPlus className="w-3.5 h-3.5" />
-                <span>Add</span>
-              </button>
-            )}
+            <button
+              onClick={() => setShowAddMember(true)}
+              className="flex shrink-0 items-center gap-1.5 px-3 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-bold shadow-md shadow-primary/10 active:scale-95 transition-all"
+            >
+              <UserPlus className="w-3.5 h-3.5" />
+              <span>Add</span>
+            </button>
           </div>
 
           {/* Transaction Quick Actions */}
@@ -572,9 +546,7 @@ export function HomePage({
         ) : (
           <div className="space-y-1.5">
             {filteredHistoryTransactions.map(({ transaction, memberName }) => {
-              const cat = transaction.category
-                ? CATEGORIES.find((c) => c.id === transaction.category)
-                : null;
+              const cat = resolveTransactionCategory(transaction, categories);
               const isCleared = isTransactionCleared(transaction);
               return (
                 <div
@@ -862,9 +834,18 @@ export function HomePage({
       <AddTransactionModal
         isOpen={transactionMode !== null}
         members={members}
+        categories={categories}
         mode={transactionMode}
         onClose={() => setTransactionMode(null)}
         onAdd={onAddTransaction}
+        onAddCategory={onAddCategory}
+      />
+      <ProfileModal
+        isOpen={showProfileModal}
+        initialName={userName}
+        initialAvatar={state.userAvatar}
+        onClose={() => setShowProfileModal(false)}
+        onSave={onUpdateUserProfile}
       />
       <NavigationSidebar
         isOpen={showSidebar}
@@ -872,9 +853,13 @@ export function HomePage({
         userName={userName}
         activeBookName={activeBook.name}
         membersCount={members.length}
+        categories={categories}
         edgeDragOffset={edgeDragOffset}
         onClose={() => setShowSidebar(false)}
         onOpenBooks={() => setShowBooks(true)}
+        onOpenProfile={() => setShowProfileModal(true)}
+        onAddCategory={onAddCategory}
+        onDeleteCategory={onDeleteCategory}
         onRestoreState={onRestoreState}
         onClearAllData={onClearAllData}
       />

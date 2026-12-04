@@ -1,4 +1,6 @@
-export type TransactionCategory =
+import { AvatarData } from "@/lib/avatar";
+
+export type DefaultTransactionCategory =
   | "cash"
   | "food"
   | "travel"
@@ -10,6 +12,16 @@ export type TransactionCategory =
   | "recharge"
   | "other";
 
+export type TransactionCategory = string;
+
+export interface CategoryItem {
+  id: string;
+  label: string;
+  icon: string;
+  color: string;
+  isCustom?: boolean;
+}
+
 export interface Transaction {
   id: string;
   type: "lena" | "dena";
@@ -18,6 +30,7 @@ export interface Transaction {
   date: string;
   clearedAt?: string;
   category?: TransactionCategory;
+  categoryLabel?: string;
   splitWith?: string[];
   isGroupTransaction?: boolean;
 }
@@ -27,12 +40,7 @@ export interface TransactionSplit {
   amount: number;
 }
 
-export const CATEGORIES: {
-  id: TransactionCategory;
-  label: string;
-  icon: string;
-  color: string;
-}[] = [
+export const CATEGORIES: CategoryItem[] = [
   {
     id: "cash",
     label: "Cash",
@@ -100,6 +108,7 @@ export interface Member {
   name: string;
   email?: string;
   phone?: string; // legacy local-storage field
+  avatar?: AvatarData;
   transactions: Transaction[];
 }
 
@@ -115,6 +124,8 @@ export interface AppState {
   activeBookId: string;
   userName?: string;
   userEmail?: string;
+  userAvatar?: AvatarData;
+  customCategories?: CategoryItem[];
 }
 
 export const STORAGE_KEY = "hisaab-kitaab-data";
@@ -194,9 +205,46 @@ function isValidTransaction(value: unknown): value is Transaction {
   return true;
 }
 
+function isValidAvatarData(value: unknown): value is AvatarData {
+  if (!value || typeof value !== "object") return false;
+  const candidate = value as Partial<AvatarData>;
+  if (candidate.kind === "preset") {
+    return (
+      typeof candidate.presetId === "string" &&
+      Boolean(candidate.presetId.trim()) &&
+      typeof candidate.bgColor === "string" &&
+      Boolean(candidate.bgColor.trim())
+    );
+  }
+  if (candidate.kind === "upload") {
+    return (
+      typeof candidate.dataUrl === "string" &&
+      candidate.dataUrl.startsWith("data:image/")
+    );
+  }
+  return false;
+}
+
+function isValidCustomCategory(value: unknown): value is CategoryItem {
+  if (!value || typeof value !== "object") return false;
+  const cat = value as Partial<CategoryItem>;
+  return (
+    typeof cat.id === "string" &&
+    Boolean(cat.id.trim()) &&
+    typeof cat.label === "string" &&
+    Boolean(cat.label.trim()) &&
+    typeof cat.icon === "string" &&
+    typeof cat.color === "string"
+  );
+}
+
 function isValidMember(value: unknown): value is Member {
   if (!value || typeof value !== "object") return false;
   const member = value as Partial<Member>;
+
+  if (member.avatar !== undefined && !isValidAvatarData(member.avatar)) {
+    return false;
+  }
 
   return (
     typeof member.id === "string" &&
@@ -212,6 +260,21 @@ function isAppState(value: unknown): value is AppState {
   if (!value || typeof value !== "object") return false;
 
   const candidate = value as Partial<AppState>;
+  if (
+    candidate.userAvatar !== undefined &&
+    !isValidAvatarData(candidate.userAvatar)
+  ) {
+    return false;
+  }
+
+  if (
+    candidate.customCategories !== undefined &&
+    (!Array.isArray(candidate.customCategories) ||
+      !candidate.customCategories.every(isValidCustomCategory))
+  ) {
+    return false;
+  }
+
   return (
     Array.isArray(candidate.books) &&
     candidate.books.length > 0 &&
@@ -594,6 +657,113 @@ export interface TransactionEditUpdates {
   amount: number;
   date: string;
   category?: TransactionCategory;
+  categoryLabel?: string;
+}
+
+const CUSTOM_CATEGORY_COLORS = [
+  "bg-cyan-500/15 text-cyan-500 border-cyan-500/30",
+  "bg-emerald-500/15 text-emerald-400 border-emerald-500/30",
+  "bg-amber-500/15 text-amber-400 border-amber-500/30",
+  "bg-violet-500/15 text-violet-400 border-violet-500/30",
+  "bg-rose-500/15 text-rose-400 border-rose-500/30",
+];
+
+export function getAllCategories(state?: Pick<AppState, "customCategories">): CategoryItem[] {
+  const custom = state?.customCategories ?? [];
+  return [...CATEGORIES, ...custom.map((cat) => ({ ...cat, isCustom: true }))];
+}
+
+export function resolveTransactionCategory(
+  transaction: Pick<Transaction, "category" | "categoryLabel">,
+  categories: CategoryItem[] = CATEGORIES,
+): CategoryItem | null {
+  if (!transaction.category) return null;
+
+  const matched = categories.find((item) => item.id === transaction.category);
+  if (matched) return matched;
+
+  const fallbackLabel =
+    transaction.categoryLabel?.trim() ||
+    transaction.category
+      .replace(/^custom-/, "")
+      .replace(/-[a-z0-9]{4,}$/i, "")
+      .replace(/-/g, " ")
+      .replace(/\b\w/g, (ch) => ch.toUpperCase()) ||
+    "Other";
+
+  return {
+    id: transaction.category,
+    label: fallbackLabel,
+    icon: "🏷️",
+    color: "bg-neutral-500/15 text-neutral-400 border-neutral-500/30",
+    isCustom: true,
+  };
+}
+
+export function addCustomCategory(
+  state: AppState,
+  rawLabel: string,
+): { ok: true; state: AppState; category: CategoryItem } | { ok: false; error: string } {
+  const trimmedLabel = rawLabel.trim();
+  if (!trimmedLabel) {
+    return { ok: false, error: "Category name is required." };
+  }
+
+  const existing = getAllCategories(state);
+  const isDuplicate = existing.some(
+    (item) => item.label.toLowerCase() === trimmedLabel.toLowerCase(),
+  );
+  if (isDuplicate) {
+    return { ok: false, error: `"${trimmedLabel}" category already exists.` };
+  }
+
+  const slug =
+    trimmedLabel
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "") || "category";
+  const currentCustom = state.customCategories ?? [];
+  const color =
+    CUSTOM_CATEGORY_COLORS[currentCustom.length % CUSTOM_CATEGORY_COLORS.length];
+
+  const newCategory: CategoryItem = {
+    id: `custom-${slug}-${generateId().slice(-4)}`,
+    label: trimmedLabel,
+    icon: "🏷️",
+    color,
+    isCustom: true,
+  };
+
+  return {
+    ok: true,
+    category: newCategory,
+    state: {
+      ...state,
+      customCategories: [...currentCustom, newCategory],
+    },
+  };
+}
+
+export function deleteCustomCategory(
+  state: AppState,
+  categoryId: string,
+): AppState | null {
+  if (
+    categoryId === "other" ||
+    CATEGORIES.some((builtIn) => builtIn.id === categoryId)
+  ) {
+    return null;
+  }
+
+  const currentCustom = state.customCategories ?? [];
+  if (!currentCustom.some((item) => item.id === categoryId)) {
+    return null;
+  }
+
+  return {
+    ...state,
+    customCategories: currentCustom.filter((item) => item.id !== categoryId),
+  };
 }
 
 export function updateMemberTransaction(
@@ -644,6 +814,7 @@ export function updateMemberTransaction(
                     amount: normalizedAmount,
                     date: updates.date,
                     category: updates.category,
+                    categoryLabel: updates.categoryLabel,
                   }
                 : transaction,
             ),
@@ -728,6 +899,7 @@ export function moveMemberTransaction(
       amount: normalizedAmount,
       date: updates.date,
       category: updates.category,
+      categoryLabel: updates.categoryLabel,
     };
   }
 

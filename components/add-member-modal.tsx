@@ -3,7 +3,9 @@
 import { useState, useEffect } from "react";
 import { X } from "lucide-react";
 import { toast } from "sonner";
+import { AvatarData } from "@/lib/avatar";
 import { Member } from "@/lib/store";
+import { AvatarPicker } from "@/components/avatar-picker";
 import { useBackHandler } from "@/hooks/use-back-handler";
 import { useModalTransition } from "@/hooks/use-modal-transition";
 import { useSwipeToClose } from "@/hooks/use-swipe-to-close";
@@ -12,10 +14,11 @@ interface AddMemberModalProps {
   isOpen: boolean;
   members: Member[];
   onClose: () => void;
-  onAdd: (name: string, email?: string) => void;
+  onAdd: (name: string, email?: string, avatar?: AvatarData) => void;
   mode?: "add" | "edit";
   initialName?: string;
   initialEmail?: string;
+  initialAvatar?: AvatarData;
 }
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -28,9 +31,11 @@ export function AddMemberModal({
   mode = "add",
   initialName = "",
   initialEmail = "",
+  initialAvatar,
 }: AddMemberModalProps) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [avatar, setAvatar] = useState<AvatarData | undefined>(initialAvatar);
   const [error, setError] = useState("");
 
   useBackHandler(isOpen, onClose);
@@ -41,9 +46,10 @@ export function AddMemberModal({
     if (isOpen) {
       setName(mode === "edit" ? initialName : "");
       setEmail(mode === "edit" ? initialEmail : "");
+      setAvatar(mode === "edit" ? initialAvatar : undefined);
       setError("");
     }
-  }, [isOpen, mode, initialName, initialEmail]);
+  }, [isOpen, mode, initialName, initialEmail, initialAvatar]);
 
   if (!transition.isMounted) return null;
 
@@ -103,9 +109,12 @@ export function AddMemberModal({
       return;
     }
 
-    onAdd(trimmedName, trimmedEmail || undefined);
+    onAdd(trimmedName, trimmedEmail || undefined, avatar);
     onClose();
   };
+
+  const isAvatarUnchanged =
+    JSON.stringify(avatar ?? null) === JSON.stringify(initialAvatar ?? null);
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center">
@@ -116,7 +125,7 @@ export function AddMemberModal({
       />
 
       <div
-        className="relative w-full max-w-md overflow-hidden rounded-t-2xl bg-popover shadow-2xl safe-bottom sm:rounded-2xl"
+        className="relative flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-t-2xl bg-popover shadow-2xl safe-bottom sm:rounded-2xl"
         style={panelStyle}
       >
         {/* Drag handle pill (visible on mobile) */}
@@ -127,28 +136,38 @@ export function AddMemberModal({
           <div className="w-10 h-1 rounded-full bg-border" />
         </div>
 
-        <div className="p-5">
-          <div
-            className="flex items-center justify-between mb-5"
-            {...swipe.dragHandlers}
+        <div
+          className="flex shrink-0 items-center justify-between border-b border-border px-5 pt-4 pb-3"
+          {...swipe.dragHandlers}
+        >
+          <h2 className="text-lg font-semibold">
+            {mode === "edit" ? "Edit Member" : "Add Member"}
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 rounded-lg hover:bg-muted"
           >
-            <h2 className="text-lg font-semibold">
-              {mode === "edit" ? "Edit Member" : "Add Member"}
-            </h2>
-            <button
-              onClick={onClose}
-              className="p-1.5 rounded-lg hover:bg-muted"
-            >
-              <X className="w-5 h-5 text-muted-foreground" />
-            </button>
-          </div>
+            <X className="w-5 h-5 text-muted-foreground" />
+          </button>
+        </div>
 
-          <form onSubmit={handleSubmit} className="space-y-4">
+        <form
+          onSubmit={handleSubmit}
+          className="flex min-h-0 flex-1 flex-col overflow-hidden"
+        >
+          <div className="app-scrollbar flex-1 space-y-4 overflow-y-auto px-5 py-4">
             {error && (
               <div className="px-3 py-2 rounded-lg bg-danger/10 border border-danger/30 text-danger text-sm">
                 {error}
               </div>
             )}
+
+            <AvatarPicker
+              name={name || initialName || "Member"}
+              value={avatar}
+              onChange={setAvatar}
+            />
 
             <div>
               <label className="text-sm text-muted-foreground mb-1.5 block">
@@ -160,7 +179,6 @@ export function AddMemberModal({
                 onChange={(e) => handleNameChange(e.target.value)}
                 placeholder="Enter name"
                 className="w-full px-3 py-2.5 bg-input border border-border rounded-lg text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
-                autoFocus
               />
             </div>
 
@@ -179,16 +197,24 @@ export function AddMemberModal({
                 className="w-full px-3 py-2.5 bg-input border border-border rounded-lg text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
               />
             </div>
+          </div>
 
+          <div className="shrink-0 border-t border-border px-5 py-3">
             <button
               type="submit"
-              disabled={!name.trim() || (mode === "edit" && name === initialName && email === initialEmail)}
+              disabled={
+                !name.trim() ||
+                (mode === "edit" &&
+                  name === initialName &&
+                  email === initialEmail &&
+                  isAvatarUnchanged)
+              }
               className="w-full py-2.5 bg-primary text-primary-foreground rounded-lg font-medium disabled:opacity-40 active:opacity-80 transition-opacity"
             >
               {mode === "edit" ? "Save Changes" : "Add Member"}
             </button>
-          </form>
-        </div>
+          </div>
+        </form>
       </div>
     </div>
   );
