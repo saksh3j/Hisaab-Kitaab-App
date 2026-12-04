@@ -21,8 +21,10 @@ import { AddMemberModal } from "./add-member-modal";
 import { AddTransactionModal } from "./add-transaction-modal";
 import {
   ArrowLeft,
+  ArrowRightLeft,
   Download,
   Info,
+  MoreHorizontal,
   Pencil,
   Trash2,
   ArrowDownLeft,
@@ -46,6 +48,12 @@ interface MemberDetailProps {
   onBack: () => void;
   onUpdateTransaction: (
     memberId: string,
+    transactionId: string,
+    updates: TransactionEditUpdates,
+  ) => boolean | void;
+  onMoveTransaction: (
+    sourceMemberId: string,
+    destinationMemberId: string,
     transactionId: string,
     updates: TransactionEditUpdates,
   ) => boolean | void;
@@ -87,6 +95,7 @@ export function MemberDetail({
   userName,
   onBack,
   onUpdateTransaction,
+  onMoveTransaction,
   onDeleteTransaction,
   onClearAllTransactions,
   onToggleTransactionCleared,
@@ -97,8 +106,19 @@ export function MemberDetail({
   const [showClearAllConfirm, setShowClearAllConfirm] = useState(false);
   const [isClearingAll, setIsClearingAll] = useState(false);
   const isSendingClearanceRef = useRef(false);
-  const [transactionToEdit, setTransactionToEdit] =
-    useState<Transaction | null>(null);
+  const [transactionModalState, setTransactionModalState] = useState<{
+    transaction: Transaction;
+    actionMode: "edit" | "move";
+  } | null>(null);
+  const [menuState, setMenuState] = useState<{
+    transaction: Transaction;
+    top: number;
+    right: number;
+  } | null>(null);
+  const lastMenuStateRef = useRef(menuState);
+  if (menuState) {
+    lastMenuStateRef.current = menuState;
+  }
   const [fullNameTransaction, setFullNameTransaction] =
     useState<Transaction | null>(null);
   const [transactionToDelete, setTransactionToDelete] =
@@ -117,6 +137,7 @@ export function MemberDetail({
   useBackHandler(showClearAllConfirm, () => {
     if (!isClearingAll) setShowClearAllConfirm(false);
   });
+  useBackHandler(menuState !== null, () => setMenuState(null));
   useBackHandler(fullNameTransaction !== null, () =>
     setFullNameTransaction(null),
   );
@@ -128,6 +149,7 @@ export function MemberDetail({
     showClearAllConfirm,
     180,
   );
+  const menuTransition = useModalTransition(menuState !== null, 160);
   const fullNameTransition = useModalTransition(
     fullNameTransaction !== null,
     180,
@@ -934,6 +956,23 @@ export function MemberDetail({
     }
   };
 
+  const openTransactionMenu = (
+    transaction: Transaction,
+    triggerEl: HTMLButtonElement,
+  ) => {
+    const rect = triggerEl.getBoundingClientRect();
+    const estimatedMenuHeight = 256;
+    const fitsBelow = rect.bottom + 6 + estimatedMenuHeight <= window.innerHeight - 12;
+    const top = fitsBelow
+      ? rect.bottom + 6
+      : Math.max(12, rect.top - estimatedMenuHeight - 6);
+    const right = Math.max(12, window.innerWidth - rect.right);
+
+    setMenuState({ transaction, top, right });
+  };
+
+  const activeMenuState = menuState ?? (!menuTransition.isVisible ? lastMenuStateRef.current : null);
+
   const openEditSheet = () => {
     setShowEditSheet(true);
   };
@@ -1134,10 +1173,9 @@ export function MemberDetail({
                   outstandingBalance={
                     outstandingAfterTransaction.get(transaction.id) ?? 0
                   }
-                  onViewFullName={() => setFullNameTransaction(transaction)}
-                  onEditRequest={() => setTransactionToEdit(transaction)}
-                  onDeleteRequest={() => setTransactionToDelete(transaction)}
-                  onToggleCleared={onToggleTransactionCleared}
+                  onOpenMenu={(triggerEl) =>
+                    openTransactionMenu(transaction, triggerEl)
+                  }
                 />
               ))}
           </div>
@@ -1437,16 +1475,157 @@ export function MemberDetail({
         </div>
       )}
 
-      {/* Edit Transaction reusing AddTransactionModal */}
+      {/* Unified Three-Dot Action Menu */}
+      {menuTransition.isMounted && activeMenuState && (
+        <div className="fixed inset-0 z-40">
+          <div
+            className="absolute inset-0 bg-black/45 sm:bg-transparent"
+            style={{
+              opacity: menuTransition.isVisible ? 1 : 0,
+              transition: "opacity 140ms ease",
+            }}
+            onClick={() => setMenuState(null)}
+          />
+
+          {/* Mobile Bottom Sheet */}
+          <div
+            role="menu"
+            aria-label="Transaction actions"
+            className="fixed inset-x-0 bottom-0 z-50 rounded-t-2xl border-t border-border bg-popover p-3 shadow-2xl safe-bottom sm:hidden"
+            style={{
+              transform: `translate3d(0, ${menuTransition.isVisible ? 0 : 18}px, 0)`,
+              opacity: menuTransition.isVisible ? 1 : 0,
+              transition:
+                "transform 180ms cubic-bezier(0.22,1,0.36,1), opacity 140ms ease",
+            }}
+          >
+            <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-border" />
+            <div className="mb-2 flex items-center justify-between gap-3 border-b border-border px-2 pb-2.5">
+              <p className="min-w-0 flex-1 truncate text-xs font-semibold text-foreground">
+                {activeMenuState.transaction.description}
+              </p>
+              <span
+                className={`shrink-0 font-mono text-xs font-bold ${
+                  activeMenuState.transaction.type === "lena"
+                    ? "text-success"
+                    : "text-danger"
+                }`}
+              >
+                {activeMenuState.transaction.type === "lena" ? "+" : "-"}
+                {formatCurrency(activeMenuState.transaction.amount)}
+              </span>
+            </div>
+            <TransactionActionMenuItems
+              transaction={activeMenuState.transaction}
+              compact={false}
+              onViewFullName={() => {
+                setFullNameTransaction(activeMenuState.transaction);
+                setMenuState(null);
+              }}
+              onEdit={() => {
+                setTransactionModalState({
+                  transaction: activeMenuState.transaction,
+                  actionMode: "edit",
+                });
+                setMenuState(null);
+              }}
+              onToggleCleared={() => {
+                onToggleTransactionCleared(
+                  activeMenuState.transaction.id,
+                  !isTransactionCleared(activeMenuState.transaction),
+                );
+                setMenuState(null);
+              }}
+              onMove={() => {
+                setTransactionModalState({
+                  transaction: activeMenuState.transaction,
+                  actionMode: "move",
+                });
+                setMenuState(null);
+              }}
+              onDelete={() => {
+                setTransactionToDelete(activeMenuState.transaction);
+                setMenuState(null);
+              }}
+            />
+          </div>
+
+          {/* Desktop Dropdown */}
+          <div
+            role="menu"
+            aria-label="Transaction actions"
+            className="fixed z-50 hidden w-56 rounded-xl border border-border bg-popover p-1.5 shadow-2xl sm:block"
+            style={{
+              top: activeMenuState.top,
+              right: activeMenuState.right,
+              transform: `scale(${menuTransition.isVisible ? 1 : 0.96})`,
+              opacity: menuTransition.isVisible ? 1 : 0,
+              transformOrigin: "top right",
+              transition:
+                "transform 150ms cubic-bezier(0.22,1,0.36,1), opacity 130ms ease",
+            }}
+          >
+            <TransactionActionMenuItems
+              transaction={activeMenuState.transaction}
+              compact
+              onViewFullName={() => {
+                setFullNameTransaction(activeMenuState.transaction);
+                setMenuState(null);
+              }}
+              onEdit={() => {
+                setTransactionModalState({
+                  transaction: activeMenuState.transaction,
+                  actionMode: "edit",
+                });
+                setMenuState(null);
+              }}
+              onToggleCleared={() => {
+                onToggleTransactionCleared(
+                  activeMenuState.transaction.id,
+                  !isTransactionCleared(activeMenuState.transaction),
+                );
+                setMenuState(null);
+              }}
+              onMove={() => {
+                setTransactionModalState({
+                  transaction: activeMenuState.transaction,
+                  actionMode: "move",
+                });
+                setMenuState(null);
+              }}
+              onDelete={() => {
+                setTransactionToDelete(activeMenuState.transaction);
+                setMenuState(null);
+              }}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Edit / Move Transaction reusing AddTransactionModal */}
       <AddTransactionModal
-        isOpen={transactionToEdit !== null}
+        isOpen={transactionModalState !== null}
         members={members}
         mode="payment"
-        editTransaction={transactionToEdit}
+        editTransaction={transactionModalState?.transaction ?? null}
         editMemberId={member.id}
-        onClose={() => setTransactionToEdit(null)}
+        transactionActionMode={transactionModalState?.actionMode ?? "edit"}
+        onClose={() => setTransactionModalState(null)}
         onEditSave={(transactionId, updates) =>
           onUpdateTransaction(member.id, transactionId, updates)
+        }
+        onMoveConfirm={(
+          sourceMemberId,
+          destinationMemberId,
+          transactionId,
+          updates,
+        ) =>
+          onMoveTransaction(
+            sourceMemberId,
+            destinationMemberId,
+            transactionId,
+            updates,
+          )
         }
       />
 
@@ -1466,59 +1645,112 @@ export function MemberDetail({
   );
 }
 
+function TransactionActionMenuItems({
+  transaction,
+  compact,
+  onViewFullName,
+  onEdit,
+  onToggleCleared,
+  onMove,
+  onDelete,
+}: {
+  transaction: Transaction;
+  compact: boolean;
+  onViewFullName: () => void;
+  onEdit: () => void;
+  onToggleCleared: () => void;
+  onMove: () => void;
+  onDelete: () => void;
+}) {
+  const isCleared = isTransactionCleared(transaction);
+  const itemPadding = compact ? "px-2.5 py-2 text-xs" : "px-3 py-3 text-sm";
+
+  return (
+    <div className="space-y-0.5">
+      <button
+        type="button"
+        role="menuitem"
+        onClick={onViewFullName}
+        className={`flex w-full items-center gap-2.5 rounded-lg text-left font-medium text-foreground transition-colors hover:bg-muted active:bg-muted ${itemPadding}`}
+      >
+        <Info className="h-4 w-4 shrink-0 text-sky-500 dark:text-sky-400" />
+        <span>View Full Transaction Name</span>
+      </button>
+
+      <button
+        type="button"
+        role="menuitem"
+        onClick={onEdit}
+        className={`flex w-full items-center gap-2.5 rounded-lg text-left font-medium text-foreground transition-colors hover:bg-muted active:bg-muted ${itemPadding}`}
+      >
+        <Pencil className="h-4 w-4 shrink-0 text-amber-500 dark:text-amber-400" />
+        <span>Edit Transaction</span>
+      </button>
+
+      <button
+        type="button"
+        role="menuitem"
+        onClick={onToggleCleared}
+        className={`flex w-full items-center gap-2.5 rounded-lg text-left font-medium text-foreground transition-colors hover:bg-muted active:bg-muted ${itemPadding}`}
+      >
+        {isCleared ? (
+          <Undo2 className="h-4 w-4 shrink-0 text-success" />
+        ) : (
+          <Check className="h-4 w-4 shrink-0 text-success" />
+        )}
+        <span>{isCleared ? "Restore Transaction" : "Mark as Cleared"}</span>
+      </button>
+
+      <div className="my-1 h-px bg-border" />
+
+      <button
+        type="button"
+        role="menuitem"
+        onClick={onMove}
+        className={`flex w-full items-center gap-2.5 rounded-lg text-left font-medium text-foreground transition-colors hover:bg-muted active:bg-muted ${itemPadding}`}
+      >
+        <ArrowRightLeft className="h-4 w-4 shrink-0 text-indigo-500 dark:text-indigo-400" />
+        <span>Move to Another Member</span>
+      </button>
+
+      <div className="my-1 h-px bg-border" />
+
+      <button
+        type="button"
+        role="menuitem"
+        onClick={onDelete}
+        className={`flex w-full items-center gap-2.5 rounded-lg text-left font-medium text-danger transition-colors hover:bg-danger/10 active:bg-danger/15 ${itemPadding}`}
+      >
+        <Trash2 className="h-4 w-4 shrink-0 text-danger" />
+        <span>Delete Transaction</span>
+      </button>
+    </div>
+  );
+}
+
 function TransactionItem({
   transaction,
   outstandingBalance,
-  onViewFullName,
-  onEditRequest,
-  onDeleteRequest,
-  onToggleCleared,
+  onOpenMenu,
 }: {
   transaction: Transaction;
   outstandingBalance: number;
-  onViewFullName: () => void;
-  onEditRequest: () => void;
-  onDeleteRequest: () => void;
-  onToggleCleared: (transactionId: string, shouldClear: boolean) => void;
+  onOpenMenu: (triggerEl: HTMLButtonElement) => void;
 }) {
-  const [showActions, setShowActions] = useState(false);
-  const [isTruncated, setIsTruncated] = useState(false);
-  const nameRef = useRef<HTMLParagraphElement>(null);
   const isLena = transaction.type === "lena";
   const isCleared = isTransactionCleared(transaction);
   const cat = transaction.category
     ? CATEGORIES.find((c) => c.id === transaction.category)
     : null;
 
-  useEffect(() => {
-    const el = nameRef.current;
-    if (!el) return;
-
-    const checkTruncation = () => {
-      setIsTruncated(el.scrollWidth > el.clientWidth + 1);
-    };
-
-    checkTruncation();
-
-    if (typeof ResizeObserver !== "undefined") {
-      const observer = new ResizeObserver(checkTruncation);
-      observer.observe(el);
-      return () => observer.disconnect();
-    }
-
-    window.addEventListener("resize", checkTruncation);
-    return () => window.removeEventListener("resize", checkTruncation);
-  }, [transaction.description, showActions]);
-
   return (
     <div
-      className={`flex items-center gap-2.5 rounded-lg border p-2.5 ${
+      className={`flex items-start gap-2.5 rounded-lg border p-2.5 ${
         isCleared ? "border-success/20 bg-success/5" : "bg-card border-border"
       }`}
-      onClick={() => setShowActions(!showActions)}
     >
       <div
-        className={`w-7 h-7 rounded-[6px] flex items-center justify-center text-sm ${
+        className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-[6px] text-sm ${
           cat ? cat.color : isLena ? "bg-success/10" : "bg-danger/10"
         }`}
       >
@@ -1534,35 +1766,20 @@ function TransactionItem({
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-1.5">
           <p
-            ref={nameRef}
             className={`truncate text-sm font-medium ${
               isCleared ? "text-muted-foreground line-through" : ""
             }`}
           >
             {transaction.description}
           </p>
-          {isTruncated && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onViewFullName();
-              }}
-              aria-label="View full transaction name"
-              title="View full transaction name"
-              className="-m-0.5 shrink-0 rounded-full p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-            >
-              <Info className="h-3.5 w-3.5" />
-            </button>
-          )}
           {isCleared && (
-            <span className="rounded-full border border-success/20 bg-success/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-success">
+            <span className="shrink-0 rounded-full border border-success/20 bg-success/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-success">
               Cleared
             </span>
           )}
           {cat && (
             <span
-              className={`text-[10px] px-1.5 py-0.5 rounded border ${cat.color}`}
+              className={`shrink-0 text-[10px] px-1.5 py-0.5 rounded border ${cat.color}`}
             >
               {cat.label}
             </span>
@@ -1590,61 +1807,7 @@ function TransactionItem({
         )}
       </div>
 
-      {showActions ? (
-        <div className="flex shrink-0 items-center gap-1.5">
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onEditRequest();
-              setShowActions(false);
-            }}
-            className="rounded-md border border-sky-500/25 bg-sky-500/10 p-2 text-sky-600 transition-colors hover:bg-sky-500/15 active:scale-95 dark:text-sky-400"
-            aria-label="Edit transaction"
-            title="Edit transaction"
-          >
-            <Pencil className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onToggleCleared(transaction.id, !isCleared);
-              setShowActions(false);
-            }}
-            className={`rounded-md border p-2 transition-colors active:scale-95 ${
-              isCleared
-                ? "border-border bg-muted text-foreground"
-                : "border-success/20 bg-success/10 text-success"
-            }`}
-            aria-label={
-              isCleared ? "Restore transaction" : "Mark transaction cleared"
-            }
-            title={
-              isCleared ? "Restore transaction" : "Mark transaction cleared"
-            }
-          >
-            {isCleared ? (
-              <Undo2 className="w-3.5 h-3.5" />
-            ) : (
-              <Check className="w-3.5 h-3.5" />
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onDeleteRequest();
-              setShowActions(false);
-            }}
-            className="rounded-md border border-danger/20 bg-danger/10 p-2 text-danger transition-colors hover:bg-danger/15 active:scale-95"
-            aria-label="Delete transaction"
-            title="Delete transaction"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      ) : (
+      <div className="flex shrink-0 items-start gap-1.5">
         <div className="text-right">
           <p
             className={`font-bold font-mono tabular-nums ${
@@ -1664,7 +1827,19 @@ function TransactionItem({
             </p>
           )}
         </div>
-      )}
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onOpenMenu(e.currentTarget);
+          }}
+          aria-label="Transaction actions"
+          title="Transaction actions"
+          className="-mr-1 -mt-0.5 rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground active:scale-95"
+        >
+          <MoreHorizontal className="h-4 w-4" />
+        </button>
+      </div>
     </div>
   );
 }

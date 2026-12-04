@@ -8,6 +8,7 @@ import {
   createBackup,
   formatDate,
   migrateState,
+  moveMemberTransaction,
   parseBackup,
   saveState,
   toDateInputValue,
@@ -290,5 +291,46 @@ describe("transaction editing and clear all", () => {
     );
     expect(formatDate(todayIso)).toBe("Today");
     expect(formatDate(yesterday.toISOString())).toBe("Yesterday");
+  });
+
+  it("moves a transaction atomically between members while preserving ID, date, and category", () => {
+    const moved = moveMemberTransaction(
+      multiMemberState,
+      "member-1",
+      "member-2",
+      "txn-1",
+    );
+
+    expect(moved).not.toBeNull();
+    const sourceMember = moved!.books[0].members[0];
+    const destMember = moved!.books[0].members[1];
+
+    expect(sourceMember.transactions.map((t) => t.id)).toEqual(["txn-2"]);
+    expect(calculateBalance(sourceMember)).toBe(0);
+
+    expect(destMember.transactions).toHaveLength(2);
+    const movedTxn = destMember.transactions.find((t) => t.id === "txn-1");
+    expect(movedTxn).toEqual({
+      id: "txn-1",
+      type: "lena",
+      amount: 100,
+      description: "Cab",
+      date: "2026-03-10T08:15:30.000Z",
+      category: "travel",
+    });
+    expect(calculateBalance(destMember)).toBe(350);
+    expect(moved!.books[1].members[0].transactions).toHaveLength(1);
+  });
+
+  it("rejects invalid transaction moves without mutating state", () => {
+    expect(
+      moveMemberTransaction(multiMemberState, "member-1", "member-1", "txn-1"),
+    ).toBeNull();
+    expect(
+      moveMemberTransaction(multiMemberState, "member-1", "missing", "txn-1"),
+    ).toBeNull();
+    expect(
+      moveMemberTransaction(multiMemberState, "member-1", "member-2", "missing"),
+    ).toBeNull();
   });
 });

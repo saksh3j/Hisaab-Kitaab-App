@@ -11,6 +11,7 @@ import {
   Wallet,
   ShoppingBag,
   Pencil,
+  ArrowRightLeft,
 } from "lucide-react";
 import {
   Member,
@@ -46,7 +47,14 @@ interface AddTransactionModalProps {
   ) => void;
   editTransaction?: Transaction | null;
   editMemberId?: string;
+  transactionActionMode?: "edit" | "move";
   onEditSave?: (
+    transactionId: string,
+    updates: TransactionEditUpdates,
+  ) => boolean | void;
+  onMoveConfirm?: (
+    sourceMemberId: string,
+    destinationMemberId: string,
     transactionId: string,
     updates: TransactionEditUpdates,
   ) => boolean | void;
@@ -76,7 +84,9 @@ export function AddTransactionModal({
   onAdd,
   editTransaction = null,
   editMemberId,
+  transactionActionMode = "edit",
   onEditSave,
+  onMoveConfirm,
 }: AddTransactionModalProps) {
   const lastModeRef = useRef<"payment" | "expense">(mode ?? "payment");
   if (mode !== null) {
@@ -91,6 +101,7 @@ export function AddTransactionModal({
   const activeEditTransaction =
     editTransaction ?? (!isOpen ? lastEditTransactionRef.current : null);
   const isEditMode = Boolean(activeEditTransaction);
+  const isMoveMode = isEditMode && transactionActionMode === "move";
 
   const [subType, setSubType] = useState<"received" | "gave">("gave");
   const [amount, setAmount] = useState(0);
@@ -100,6 +111,14 @@ export function AddTransactionModal({
     undefined,
   );
   const [dateInput, setDateInput] = useState("");
+  const [destinationMemberId, setDestinationMemberId] = useState("");
+  const [showMoveConfirm, setShowMoveConfirm] = useState(false);
+  const [pendingMovePayload, setPendingMovePayload] = useState<{
+    sourceMemberId: string;
+    destinationMemberId: string;
+    transactionId: string;
+    updates: TransactionEditUpdates;
+  } | null>(null);
   const [selectedMembers, setSelectedMembers] = useState<string[]>([]);
   const [splitMode, setSplitMode] = useState<SplitMode>("equal");
   const [includeMeInSplit, setIncludeMeInSplit] = useState(true);
@@ -113,11 +132,17 @@ export function AddTransactionModal({
 
   const handleClose = () => {
     if (isSubmittingRef.current) return;
+    setShowMoveConfirm(false);
+    setPendingMovePayload(null);
     onClose();
   };
 
-  useBackHandler(isOpen, handleClose);
+  useBackHandler(showMoveConfirm, () => {
+    if (!isSubmittingRef.current) setShowMoveConfirm(false);
+  });
+  useBackHandler(isOpen && !showMoveConfirm, handleClose);
   const transition = useModalTransition(isOpen, 220);
+  const moveConfirmTransition = useModalTransition(showMoveConfirm, 180);
   const swipe = useSwipeToClose({
     isOpen,
     onClose: handleClose,
@@ -129,6 +154,8 @@ export function AddTransactionModal({
 
     isSubmittingRef.current = false;
     setIsSubmitting(false);
+    setShowMoveConfirm(false);
+    setPendingMovePayload(null);
 
     if (editTransaction) {
       setSubType(editTransaction.type === "dena" ? "received" : "gave");
@@ -137,6 +164,7 @@ export function AddTransactionModal({
       setDescription(editTransaction.description);
       setCategory(editTransaction.category);
       setDateInput(toDateInputValue(editTransaction.date));
+      setDestinationMemberId("");
       setSelectedMembers(editMemberId ? [editMemberId] : []);
       setSplitMode("equal");
       setIncludeMeInSplit(false);
@@ -153,6 +181,7 @@ export function AddTransactionModal({
     setDescription("");
     setCategory(undefined);
     setDateInput("");
+    setDestinationMemberId("");
     setSubType("gave");
     setSplitMode("equal");
     setIncludeMeInSplit(true);
@@ -175,6 +204,14 @@ export function AddTransactionModal({
     () => new Map(members.map((member) => [member.id, member])),
     [members],
   );
+  const sourceMember = editMemberId ? memberLookup.get(editMemberId) : undefined;
+  const destinationMembers = useMemo(
+    () => members.filter((member) => member.id !== editMemberId),
+    [members, editMemberId],
+  );
+  const selectedDestinationMember = destinationMemberId
+    ? memberLookup.get(destinationMemberId)
+    : undefined;
 
   const selectedMembersKey = selectedMembers.join("|");
   const isPayment = isEditMode ? true : displayMode === "payment";
@@ -412,21 +449,41 @@ export function AddTransactionModal({
         return;
       }
 
+      const nextDate = applyDateInputValue(
+        activeEditTransaction.date,
+        dateInput,
+      );
+      const nextUpdates: TransactionEditUpdates = {
+        type: finalType,
+        description: trimmedDescription,
+        amount: roundMoney(amount),
+        date: nextDate,
+        category,
+      };
+
+      if (isMoveMode) {
+        if (!editMemberId || !destinationMemberId || destinationMemberId === editMemberId) {
+          const message = "Select a destination member.";
+          setSubmitError(message);
+          toast.error(message);
+          return;
+        }
+
+        setPendingMovePayload({
+          sourceMemberId: editMemberId,
+          destinationMemberId,
+          transactionId: activeEditTransaction.id,
+          updates: nextUpdates,
+        });
+        setShowMoveConfirm(true);
+        return;
+      }
+
       isSubmittingRef.current = true;
       setIsSubmitting(true);
       try {
         // Keep original timestamp untouched unless the user explicitly changed the date.
-        const nextDate = applyDateInputValue(
-          activeEditTransaction.date,
-          dateInput,
-        );
-        const saved = onEditSave?.(activeEditTransaction.id, {
-          type: finalType,
-          description: trimmedDescription,
-          amount: roundMoney(amount),
-          date: nextDate,
-          category,
-        });
+        const saved = onEditSave?.(activeEditTransaction.id, nextUpdates);
         if (saved !== false) {
           onClose();
         }
@@ -530,6 +587,29 @@ export function AddTransactionModal({
         },
       ];
 
+  const handleExecuteMove = () => {
+    if (isSubmittingRef.current || !pendingMovePayload) return;
+
+    isSubmittingRef.current = true;
+    setIsSubmitting(true);
+    try {
+      const moved = onMoveConfirm?.(
+        pendingMovePayload.sourceMemberId,
+        pendingMovePayload.destinationMemberId,
+        pendingMovePayload.transactionId,
+        pendingMovePayload.updates,
+      );
+      if (moved !== false) {
+        setShowMoveConfirm(false);
+        setPendingMovePayload(null);
+        onClose();
+      }
+    } finally {
+      isSubmittingRef.current = false;
+      setIsSubmitting(false);
+    }
+  };
+
   if (!transition.isMounted) return null;
 
   return (
@@ -556,7 +636,9 @@ export function AddTransactionModal({
           {...swipe.dragHandlers}
         >
           <div className="flex items-center gap-2">
-            {isEditMode ? (
+            {isMoveMode ? (
+              <ArrowRightLeft className="h-4 w-4 text-muted-foreground" />
+            ) : isEditMode ? (
               <Pencil className="h-4 w-4 text-muted-foreground" />
             ) : isPayment ? (
               <Wallet className="h-4 w-4 text-muted-foreground" />
@@ -564,11 +646,13 @@ export function AddTransactionModal({
               <ShoppingBag className="h-4 w-4 text-muted-foreground" />
             )}
             <h2 className="text-base font-semibold">
-              {isEditMode
-                ? "Edit Transaction"
-                : isPayment
-                  ? "Payment"
-                  : "Expense"}
+              {isMoveMode
+                ? "Move Transaction"
+                : isEditMode
+                  ? "Edit Transaction"
+                  : isPayment
+                    ? "Payment"
+                    : "Expense"}
             </h2>
           </div>
           <button
@@ -716,6 +800,47 @@ export function AddTransactionModal({
                 className="w-full rounded-xl border border-border bg-input px-3 py-2.5 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
               />
             </div>
+
+            {isMoveMode && (
+              <div className="space-y-3 rounded-2xl border border-border/80 bg-muted/20 p-3">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-muted-foreground">Current Member</span>
+                  <span className="font-semibold text-foreground">
+                    {sourceMember?.name ?? "Selected Member"}
+                  </span>
+                </div>
+                <div>
+                  <label
+                    htmlFor="move-destination-member"
+                    className="mb-1.5 block text-xs text-muted-foreground"
+                  >
+                    Select Destination Member
+                  </label>
+                  {destinationMembers.length === 0 ? (
+                    <p className="rounded-xl border border-border bg-input px-3 py-2.5 text-xs text-muted-foreground">
+                      Add another member to move this transaction.
+                    </p>
+                  ) : (
+                    <select
+                      id="move-destination-member"
+                      value={destinationMemberId}
+                      onChange={(e) => {
+                        setDestinationMemberId(e.target.value);
+                        setSubmitError("");
+                      }}
+                      className="w-full rounded-xl border border-border bg-input px-3 py-2.5 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+                    >
+                      <option value="">Choose member...</option>
+                      {destinationMembers.map((member) => (
+                        <option key={member.id} value={member.id}>
+                          {member.name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+              </div>
+            )}
 
             {isEditMode && (
               <div>
@@ -1028,15 +1153,97 @@ export function AddTransactionModal({
                 finalType === "lena" ? "bg-success" : "bg-danger"
               }`}
             >
-              {isEditMode
+              {isMoveMode
                 ? isSubmitting
-                  ? "Saving..."
-                  : "Save Changes"
-                : `Add ${isPayment ? "Payment" : "Expense"}`}
+                  ? "Moving..."
+                  : "Move Transaction"
+                : isEditMode
+                  ? isSubmitting
+                    ? "Saving..."
+                    : "Save Changes"
+                  : `Add ${isPayment ? "Payment" : "Expense"}`}
             </button>
           </div>
         </form>
       </div>
+
+      {moveConfirmTransition.isMounted && pendingMovePayload && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black/55"
+            style={{
+              opacity: moveConfirmTransition.isVisible ? 1 : 0,
+              transition: "opacity 140ms ease",
+            }}
+            onClick={() => {
+              if (!isSubmittingRef.current) setShowMoveConfirm(false);
+            }}
+          />
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="move-transaction-confirm-title"
+            className="relative w-full max-w-sm rounded-2xl border border-border bg-popover p-5 shadow-2xl"
+            style={{
+              transform: `translate3d(0, ${moveConfirmTransition.isVisible ? 0 : 10}px, 0)`,
+              opacity: moveConfirmTransition.isVisible ? 1 : 0.98,
+              transition:
+                "transform 180ms cubic-bezier(0.22,1,0.36,1), opacity 140ms ease",
+            }}
+          >
+            <h3
+              id="move-transaction-confirm-title"
+              className="mb-2 text-lg font-semibold"
+            >
+              Move Transaction?
+            </h3>
+            <p className="mb-3 text-sm text-muted-foreground">
+              Are you sure you want to move this transaction from{" "}
+              <span className="font-semibold text-foreground">
+                {sourceMember?.name ?? "Source Member"}
+              </span>{" "}
+              to{" "}
+              <span className="font-semibold text-foreground">
+                {selectedDestinationMember?.name ?? "Destination Member"}
+              </span>
+              ?
+            </p>
+            <div className="mb-5 rounded-xl border border-border bg-muted/30 px-3 py-2.5 text-xs">
+              <p className="font-medium text-foreground break-words">
+                {pendingMovePayload.updates.description}
+              </p>
+              <p
+                className={`mt-1 font-mono font-semibold ${
+                  pendingMovePayload.updates.type === "lena"
+                    ? "text-success"
+                    : "text-danger"
+                }`}
+              >
+                {pendingMovePayload.updates.type === "lena" ? "+" : "-"}
+                {formatCurrency(pendingMovePayload.updates.amount)}
+              </p>
+            </div>
+            <div className="flex gap-3">
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={() => setShowMoveConfirm(false)}
+                className="flex-1 rounded-lg bg-muted py-2.5 text-sm font-medium text-foreground disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={handleExecuteMove}
+                className="flex-1 rounded-lg bg-primary py-2.5 text-sm font-semibold text-primary-foreground disabled:opacity-50"
+              >
+                {isSubmitting ? "Moving..." : "Confirm Move"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

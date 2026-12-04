@@ -16,6 +16,7 @@ import {
   saveState,
   generateId,
   getActiveBook,
+  moveMemberTransaction,
   roundMoney,
   updateMemberTransaction,
 } from "@/lib/store";
@@ -473,6 +474,50 @@ export default function App() {
     [updateState],
   );
 
+  const handleMoveTransaction = useCallback(
+    (
+      sourceMemberId: string,
+      destinationMemberId: string,
+      transactionId: string,
+      updates?: TransactionEditUpdates,
+    ) => {
+      const activeBook = getActiveBook(stateRef.current);
+      const sourceMember = activeBook.members.find(
+        (member) => member.id === sourceMemberId,
+      );
+      const destinationMember = activeBook.members.find(
+        (member) => member.id === destinationMemberId,
+      );
+      const nextState = moveMemberTransaction(
+        stateRef.current,
+        sourceMemberId,
+        destinationMemberId,
+        transactionId,
+        updates,
+      );
+
+      if (!sourceMember || !destinationMember || !nextState) {
+        toast.error("Unable to move transaction.");
+        return false;
+      }
+
+      if (!updateState(() => nextState)) return false;
+
+      const updatedSourceMember = getActiveBook(stateRef.current).members.find(
+        (member) => member.id === sourceMemberId,
+      );
+      if (updatedSourceMember) {
+        setSelectedMember((prev) =>
+          prev && prev.id === sourceMemberId ? updatedSourceMember : prev,
+        );
+      }
+
+      toast.success(`Transaction moved to ${destinationMember.name}.`);
+      return true;
+    },
+    [updateState],
+  );
+
   const handleDeleteMember = useCallback(() => {
     if (!selectedMember) return;
     const memberName = selectedMember.name;
@@ -589,6 +634,7 @@ export default function App() {
         userName={state.userName || ""}
         onBack={() => setSelectedMember(null)}
         onUpdateTransaction={handleUpdateTransaction}
+        onMoveTransaction={handleMoveTransaction}
         onDeleteTransaction={handleDeleteTransaction}
         onClearAllTransactions={handleClearAllTransactions}
         onToggleTransactionCleared={handleToggleTransactionCleared}

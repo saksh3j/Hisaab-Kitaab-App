@@ -551,3 +551,89 @@ export function clearMemberTransactions(
     }),
   };
 }
+
+export function moveMemberTransaction(
+  state: AppState,
+  sourceMemberId: string,
+  destinationMemberId: string,
+  transactionId: string,
+  updates?: TransactionEditUpdates,
+): AppState | null {
+  if (!sourceMemberId || !destinationMemberId || sourceMemberId === destinationMemberId) {
+    return null;
+  }
+
+  const activeBook = getActiveBook(state);
+  const sourceMember = activeBook.members.find((m) => m.id === sourceMemberId);
+  const destinationMember = activeBook.members.find(
+    (m) => m.id === destinationMemberId,
+  );
+  if (!sourceMember || !destinationMember) {
+    return null;
+  }
+
+  const targetTransaction = sourceMember.transactions.find(
+    (t) => t.id === transactionId,
+  );
+  if (!targetTransaction) {
+    return null;
+  }
+
+  let transferredTransaction: Transaction = targetTransaction;
+  if (updates) {
+    const trimmedDescription = updates.description.trim();
+    const normalizedAmount = roundMoney(updates.amount);
+
+    if (
+      (updates.type !== "lena" && updates.type !== "dena") ||
+      !trimmedDescription ||
+      !Number.isFinite(normalizedAmount) ||
+      normalizedAmount <= 0 ||
+      !updates.date.trim() ||
+      Number.isNaN(parseTransactionDate(updates.date).getTime())
+    ) {
+      return null;
+    }
+
+    transferredTransaction = {
+      ...targetTransaction,
+      type: updates.type,
+      description: trimmedDescription,
+      amount: normalizedAmount,
+      date: updates.date,
+      category: updates.category,
+    };
+  }
+
+  return {
+    ...state,
+    books: state.books.map((book) => {
+      if (book.id !== activeBook.id) return book;
+      return {
+        ...book,
+        members: book.members.map((member) => {
+          if (member.id === sourceMemberId) {
+            return {
+              ...member,
+              transactions: member.transactions.filter(
+                (transaction) => transaction.id !== transactionId,
+              ),
+            };
+          }
+          if (member.id === destinationMemberId) {
+            return {
+              ...member,
+              transactions: [
+                ...member.transactions.filter(
+                  (transaction) => transaction.id !== transactionId,
+                ),
+                transferredTransaction,
+              ],
+            };
+          }
+          return member;
+        }),
+      };
+    }),
+  };
+}
