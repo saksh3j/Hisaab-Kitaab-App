@@ -46,11 +46,12 @@ export function useBackHandler(
           }
         };
 
-        if (closeHistoryDelay > 0) {
-          closeTimeoutId = window.setTimeout(closeHistoryEntry, closeHistoryDelay);
-        } else {
-          closeHistoryEntry();
-        }
+        // Defer history.back() by a tick so a modal opening in the same render
+        // updates window.history.state first and isn't popped right after opening.
+        closeTimeoutId = window.setTimeout(
+          closeHistoryEntry,
+          closeHistoryDelay,
+        );
       }
 
       modalStateIdRef.current = null;
