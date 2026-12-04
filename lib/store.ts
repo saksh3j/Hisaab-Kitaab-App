@@ -301,6 +301,37 @@ export function roundMoney(amount: number): number {
   return Math.round((amount + Number.EPSILON) * 100) / 100;
 }
 
+export function sanitizeMoneyInput(value: string): string {
+  const cleaned = value.replace(/[^\d.]/g, "");
+  const parts = cleaned.split(".");
+  const integerPart = parts[0] ?? "";
+  const decimalPart = parts.slice(1).join("").slice(0, 2);
+
+  if (cleaned.startsWith(".")) {
+    return `0.${decimalPart}`;
+  }
+
+  if (parts.length === 1) {
+    return integerPart;
+  }
+
+  return `${integerPart}.${decimalPart}`;
+}
+
+export function parseMoneyInput(value: string): number {
+  if (!value.trim()) return 0;
+  const parsed = Number.parseFloat(value);
+  return Number.isFinite(parsed) ? roundMoney(parsed) : 0;
+}
+
+export function formatMoneyInput(value: number): string {
+  if (value <= 0) return "";
+  return roundMoney(value)
+    .toFixed(2)
+    .replace(/\.00$/, "")
+    .replace(/(\.\d)0$/, "$1");
+}
+
 export function toMinorUnits(amount: number): number {
   return Math.round(roundMoney(amount) * 100);
 }
@@ -319,19 +350,100 @@ export function formatSignedCurrency(amount: number): string {
   return sign + formatCurrency(roundedAmount);
 }
 
+const DATE_ONLY_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+
+function parseTransactionDate(dateStr: string): Date {
+  if (DATE_ONLY_REGEX.test(dateStr)) {
+    const [year, month, day] = dateStr.split("-").map(Number);
+    return new Date(year, month - 1, day, 12, 0, 0, 0);
+  }
+  return new Date(dateStr);
+}
+
+export function toDateInputValue(dateStr: string): string {
+  if (DATE_ONLY_REGEX.test(dateStr)) {
+    return dateStr;
+  }
+
+  const parsed = new Date(dateStr);
+  if (Number.isNaN(parsed.getTime())) {
+    return "";
+  }
+
+  const year = parsed.getFullYear();
+  const month = String(parsed.getMonth() + 1).padStart(2, "0");
+  const day = String(parsed.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+export function applyDateInputValue(
+  originalDate: string,
+  nextDateInput: string,
+): string {
+  if (!DATE_ONLY_REGEX.test(nextDateInput)) {
+    return originalDate;
+  }
+
+  if (nextDateInput === toDateInputValue(originalDate)) {
+    return originalDate;
+  }
+
+  const [year, month, day] = nextDateInput.split("-").map(Number);
+  const calendarCheck = new Date(year, month - 1, day);
+  if (
+    calendarCheck.getFullYear() !== year ||
+    calendarCheck.getMonth() !== month - 1 ||
+    calendarCheck.getDate() !== day
+  ) {
+    return originalDate;
+  }
+
+  const parsedOriginal = new Date(originalDate);
+  const hasTimeComponent =
+    !DATE_ONLY_REGEX.test(originalDate) &&
+    !Number.isNaN(parsedOriginal.getTime());
+
+  const hours = hasTimeComponent ? parsedOriginal.getHours() : 12;
+  const minutes = hasTimeComponent ? parsedOriginal.getMinutes() : 0;
+  const seconds = hasTimeComponent ? parsedOriginal.getSeconds() : 0;
+  const ms = hasTimeComponent ? parsedOriginal.getMilliseconds() : 0;
+
+  return new Date(
+    year,
+    month - 1,
+    day,
+    hours,
+    minutes,
+    seconds,
+    ms,
+  ).toISOString();
+}
+
 export function formatDate(dateStr: string): string {
-  const date = new Date(dateStr);
+  const date = parseTransactionDate(dateStr);
+  if (Number.isNaN(date.getTime())) return dateStr;
+
   const now = new Date();
-  const diff = now.getTime() - date.getTime();
-  const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+  const todayStart = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate(),
+  ).getTime();
+  const dateStart = new Date(
+    date.getFullYear(),
+    date.getMonth(),
+    date.getDate(),
+  ).getTime();
+  const days = Math.round((todayStart - dateStart) / (1000 * 60 * 60 * 24));
+
   if (days === 0) return "Today";
   if (days === 1) return "Yesterday";
-  if (days < 7) return `${days}d ago`;
+  if (days > 1 && days < 7) return `${days}d ago`;
   return date.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 }
 
 export function getTransactionMonthKey(dateStr: string): string {
-  const date = new Date(dateStr);
+  const date = parseTransactionDate(dateStr);
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, "0");
   return `${year}-${month}`;
@@ -348,4 +460,89 @@ export function formatTransactionMonth(monthKey: string): string {
     month: "long",
     year: "numeric",
   });
+}
+
+export interface TransactionEditUpdates {
+  description: string;
+  amount: number;
+  date: string;
+}
+
+export function updateMemberTransaction(
+  state: AppState,
+  memberId: string,
+  transactionId: string,
+  updates: TransactionEditUpdates,
+): AppState | null {
+  const trimmedDescription = updates.description.trim();
+  const normalizedAmount = roundMoney(updates.amount);
+
+  if (
+    !trimmedDescription ||
+    !Number.isFinite(normalizedAmount) ||
+    normalizedAmount <= 0 ||
+    !updates.date.trim() ||
+    Number.isNaN(parseTransactionDate(updates.date).getTime())
+  ) {
+    return null;
+  }
+
+  const activeBook = getActiveBook(state);
+  const targetMember = activeBook.members.find((m) => m.id === memberId);
+  if (!targetMember) return null;
+
+  const targetTransaction = targetMember.transactions.find(
+    (t) => t.id === transactionId,
+  );
+  if (!targetTransaction) return null;
+
+  return {
+    ...state,
+    books: state.books.map((book) => {
+      if (book.id !== activeBook.id) return book;
+      return {
+        ...book,
+        members: book.members.map((member) => {
+          if (member.id !== memberId) return member;
+          return {
+            ...member,
+            transactions: member.transactions.map((transaction) =>
+              transaction.id === transactionId
+                ? {
+                    ...transaction,
+                    description: trimmedDescription,
+                    amount: normalizedAmount,
+                    date: updates.date,
+                  }
+                : transaction,
+            ),
+          };
+        }),
+      };
+    }),
+  };
+}
+
+export function clearMemberTransactions(
+  state: AppState,
+  memberId: string,
+): AppState | null {
+  const activeBook = getActiveBook(state);
+  const targetMember = activeBook.members.find((m) => m.id === memberId);
+  if (!targetMember || targetMember.transactions.length === 0) {
+    return null;
+  }
+
+  return {
+    ...state,
+    books: state.books.map((book) => {
+      if (book.id !== activeBook.id) return book;
+      return {
+        ...book,
+        members: book.members.map((member) =>
+          member.id === memberId ? { ...member, transactions: [] } : member,
+        ),
+      };
+    }),
+  };
 }

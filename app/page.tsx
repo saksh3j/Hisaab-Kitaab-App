@@ -10,11 +10,14 @@ import {
   AppState,
   TransactionCategory,
   TransactionSplit,
+  TransactionEditUpdates,
+  clearMemberTransactions,
   getInitialState,
   saveState,
   generateId,
   getActiveBook,
   roundMoney,
+  updateMemberTransaction,
 } from "@/lib/store";
 import { downloadBackup } from "@/lib/backup";
 
@@ -399,6 +402,13 @@ export default function App() {
         }),
       }))) return;
 
+      const updatedMember = getActiveBook(stateRef.current).members.find(
+        (member) => member.id === selectedMember.id,
+      );
+      if (updatedMember) {
+        setSelectedMember(updatedMember);
+      }
+
       toast.success(
         shouldClear
           ? `${transactionLabel} marked as cleared.`
@@ -406,6 +416,61 @@ export default function App() {
       );
     },
     [selectedMember, updateState],
+  );
+
+  const handleUpdateTransaction = useCallback(
+    (
+      memberId: string,
+      transactionId: string,
+      updates: TransactionEditUpdates,
+    ) => {
+      const nextState = updateMemberTransaction(
+        stateRef.current,
+        memberId,
+        transactionId,
+        updates,
+      );
+      if (!nextState) {
+        toast.error("Unable to update transaction.");
+        return false;
+      }
+
+      if (!updateState(() => nextState)) return false;
+
+      const updatedMember = getActiveBook(stateRef.current).members.find(
+        (member) => member.id === memberId,
+      );
+      if (updatedMember) {
+        setSelectedMember((prev) =>
+          prev && prev.id === memberId ? updatedMember : prev,
+        );
+      }
+
+      toast.success("Transaction updated.");
+      return true;
+    },
+    [updateState],
+  );
+
+  const handleClearAllTransactions = useCallback(
+    (memberId: string) => {
+      const activeMember = getActiveBook(stateRef.current).members.find(
+        (member) => member.id === memberId,
+      );
+      const nextState = clearMemberTransactions(stateRef.current, memberId);
+      if (!activeMember || !nextState) {
+        return false;
+      }
+
+      if (!updateState(() => nextState)) return false;
+
+      setSelectedMember((prev) =>
+        prev && prev.id === memberId ? { ...prev, transactions: [] } : prev,
+      );
+      toast.success(`All transactions cleared for ${activeMember.name}.`);
+      return true;
+    },
+    [updateState],
   );
 
   const handleDeleteMember = useCallback(() => {
@@ -522,7 +587,9 @@ export default function App() {
         member={currentMember}
         members={activeBook.members}
         onBack={() => setSelectedMember(null)}
+        onUpdateTransaction={handleUpdateTransaction}
         onDeleteTransaction={handleDeleteTransaction}
+        onClearAllTransactions={handleClearAllTransactions}
         onToggleTransactionCleared={handleToggleTransactionCleared}
         onDeleteMember={handleDeleteMember}
         onUpdateMember={handleUpdateMember}

@@ -17,7 +17,10 @@ import {
   TransactionSplit,
   CATEGORIES,
   formatCurrency,
+  formatMoneyInput,
+  parseMoneyInput,
   roundMoney,
+  sanitizeMoneyInput,
 } from "@/lib/store";
 import { buildEqualSplitPlan } from "@/lib/transaction-splits";
 import { useBackHandler } from "@/hooks/use-back-handler";
@@ -41,37 +44,6 @@ interface AddTransactionModalProps {
 type SplitMode = "equal" | "custom";
 const STEP = 50;
 const MIN_AMOUNT = 1;
-
-const sanitizeMoneyInput = (value: string) => {
-  const cleaned = value.replace(/[^\d.]/g, "");
-  const parts = cleaned.split(".");
-  const integerPart = parts[0] ?? "";
-  const decimalPart = parts.slice(1).join("").slice(0, 2);
-
-  if (cleaned.startsWith(".")) {
-    return `0.${decimalPart}`;
-  }
-
-  if (parts.length === 1) {
-    return integerPart;
-  }
-
-  return `${integerPart}.${decimalPart}`;
-};
-
-const parseMoneyInput = (value: string) => {
-  if (!value.trim()) return 0;
-  const parsed = Number.parseFloat(value);
-  return Number.isFinite(parsed) ? roundMoney(parsed) : 0;
-};
-
-const formatMoneyInput = (value: number) => {
-  if (value <= 0) return "";
-  return roundMoney(value)
-    .toFixed(2)
-    .replace(/\.00$/, "")
-    .replace(/(\.\d)0$/, "$1");
-};
 
 export function AddTransactionModal({
   isOpen,

@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import {
   Member,
   Transaction,
+  TransactionEditUpdates,
   CATEGORIES,
   calculateBalance,
   calculateTransactionSummary,
@@ -17,9 +18,11 @@ import {
 } from "@/lib/store";
 import { MonthFilterSheet } from "./month-filter-sheet";
 import { AddMemberModal } from "./add-member-modal";
+import { EditTransactionModal } from "./edit-transaction-modal";
 import {
   ArrowLeft,
   Download,
+  Pencil,
   Trash2,
   ArrowDownLeft,
   ArrowUpRight,
@@ -39,7 +42,13 @@ interface MemberDetailProps {
   member: Member;
   members: Member[];
   onBack: () => void;
+  onUpdateTransaction: (
+    memberId: string,
+    transactionId: string,
+    updates: TransactionEditUpdates,
+  ) => boolean | void;
   onDeleteTransaction: (transactionId: string) => void;
+  onClearAllTransactions: (memberId: string) => boolean | void;
   onToggleTransactionCleared: (
     transactionId: string,
     shouldClear: boolean,
@@ -50,16 +59,42 @@ interface MemberDetailProps {
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+function getDialogTransitionStyles(isVisible: boolean): {
+  overlay: React.CSSProperties;
+  dialog: React.CSSProperties;
+} {
+  return {
+    overlay: {
+      opacity: isVisible ? 1 : 0,
+      transition: "opacity 140ms ease",
+    },
+    dialog: {
+      transform: `translate3d(0, ${isVisible ? 0 : 10}px, 0)`,
+      opacity: isVisible ? 1 : 0.98,
+      transition:
+        "transform 180ms cubic-bezier(0.22,1,0.36,1), opacity 140ms ease",
+      willChange: "transform, opacity",
+      backfaceVisibility: "hidden",
+    },
+  };
+}
+
 export function MemberDetail({
   member,
   members,
   onBack,
+  onUpdateTransaction,
   onDeleteTransaction,
+  onClearAllTransactions,
   onToggleTransactionCleared,
   onDeleteMember,
   onUpdateMember,
 }: MemberDetailProps) {
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [showClearAllConfirm, setShowClearAllConfirm] = useState(false);
+  const [isClearingAll, setIsClearingAll] = useState(false);
+  const [transactionToEdit, setTransactionToEdit] =
+    useState<Transaction | null>(null);
   const [transactionToDelete, setTransactionToDelete] =
     useState<Transaction | null>(null);
   const [showMonthFilter, setShowMonthFilter] = useState(false);
@@ -73,10 +108,17 @@ export function MemberDetail({
   const [showEditSheet, setShowEditSheet] = useState(false);
 
   useBackHandler(showDeleteConfirm, () => setShowDeleteConfirm(false));
+  useBackHandler(showClearAllConfirm, () => {
+    if (!isClearingAll) setShowClearAllConfirm(false);
+  });
   useBackHandler(transactionToDelete !== null, () =>
     setTransactionToDelete(null),
   );
   const deleteConfirmTransition = useModalTransition(showDeleteConfirm, 180);
+  const clearAllConfirmTransition = useModalTransition(
+    showClearAllConfirm,
+    180,
+  );
   const transactionDeleteTransition = useModalTransition(
     transactionToDelete !== null,
     180,
@@ -769,47 +811,16 @@ export function MemberDetail({
     setShowEditSheet(true);
   };
 
-  const deleteOverlayStyle: React.CSSProperties = {
-    opacity: deleteConfirmTransition.isVisible ? 1 : 0,
-    transition: "opacity 140ms ease",
-  };
-
-  const deleteDialogStyle: React.CSSProperties = {
-    transform: `translate3d(0, ${deleteConfirmTransition.isVisible ? 0 : 10}px, 0)`,
-    opacity: deleteConfirmTransition.isVisible ? 1 : 0.98,
-    transition:
-      "transform 180ms cubic-bezier(0.22,1,0.36,1), opacity 140ms ease",
-    willChange: "transform, opacity",
-    backfaceVisibility: "hidden",
-  };
-
-  const emailOverlayStyle: React.CSSProperties = {
-    opacity: emailCaptureTransition.isVisible ? 1 : 0,
-    transition: "opacity 140ms ease",
-  };
-
-  const emailDialogStyle: React.CSSProperties = {
-    transform: `translate3d(0, ${emailCaptureTransition.isVisible ? 0 : 10}px, 0)`,
-    opacity: emailCaptureTransition.isVisible ? 1 : 0.98,
-    transition:
-      "transform 180ms cubic-bezier(0.22,1,0.36,1), opacity 140ms ease",
-    willChange: "transform, opacity",
-    backfaceVisibility: "hidden",
-  };
-
-  const transactionDeleteOverlayStyle: React.CSSProperties = {
-    opacity: transactionDeleteTransition.isVisible ? 1 : 0,
-    transition: "opacity 140ms ease",
-  };
-
-  const transactionDeleteDialogStyle: React.CSSProperties = {
-    transform: `translate3d(0, ${transactionDeleteTransition.isVisible ? 0 : 10}px, 0)`,
-    opacity: transactionDeleteTransition.isVisible ? 1 : 0.98,
-    transition:
-      "transform 180ms cubic-bezier(0.22,1,0.36,1), opacity 140ms ease",
-    willChange: "transform, opacity",
-    backfaceVisibility: "hidden",
-  };
+  const { overlay: deleteOverlayStyle, dialog: deleteDialogStyle } =
+    getDialogTransitionStyles(deleteConfirmTransition.isVisible);
+  const { overlay: clearAllOverlayStyle, dialog: clearAllDialogStyle } =
+    getDialogTransitionStyles(clearAllConfirmTransition.isVisible);
+  const { overlay: emailOverlayStyle, dialog: emailDialogStyle } =
+    getDialogTransitionStyles(emailCaptureTransition.isVisible);
+  const {
+    overlay: transactionDeleteOverlayStyle,
+    dialog: transactionDeleteDialogStyle,
+  } = getDialogTransitionStyles(transactionDeleteTransition.isVisible);
 
   return (
     <div className="min-h-screen bg-background flex flex-col">
@@ -946,9 +957,23 @@ export function MemberDetail({
 
       {/* Transactions History */}
       <div className="flex-1 px-3 pb-3">
-        <h3 className="text-xs text-muted-foreground uppercase tracking-wide mb-3">
-          Transaction History ({filteredTransactions.length})
-        </h3>
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <h3 className="text-xs text-muted-foreground uppercase tracking-wide">
+            Transaction History ({filteredTransactions.length})
+          </h3>
+          {member.transactions.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowClearAllConfirm(true)}
+              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-danger/25 bg-danger/10 px-2.5 py-1.5 text-[11px] font-semibold text-danger transition-colors hover:bg-danger/15 active:scale-95"
+              aria-label="Clear all transactions"
+              title="Clear all transactions"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              <span>Clear All</span>
+            </button>
+          )}
+        </div>
 
         {member.transactions.length === 0 ? (
           <div className="text-center py-12">
@@ -980,6 +1005,7 @@ export function MemberDetail({
                   outstandingBalance={
                     outstandingAfterTransaction.get(transaction.id) ?? 0
                   }
+                  onEditRequest={() => setTransactionToEdit(transaction)}
                   onDeleteRequest={() => setTransactionToDelete(transaction)}
                   onToggleCleared={onToggleTransactionCleared}
                 />
@@ -1194,6 +1220,75 @@ export function MemberDetail({
         </div>
       )}
 
+      {clearAllConfirmTransition.isMounted && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black/50"
+            style={clearAllOverlayStyle}
+            onClick={() => {
+              if (!isClearingAll) setShowClearAllConfirm(false);
+            }}
+          />
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="clear-all-transactions-title"
+            className="relative w-full max-w-sm rounded-2xl bg-popover p-5 shadow-2xl"
+            style={clearAllDialogStyle}
+          >
+            <h3
+              id="clear-all-transactions-title"
+              className="mb-2 text-lg font-semibold"
+            >
+              Clear All Transactions?
+            </h3>
+            <p className="mb-5 text-sm text-muted-foreground">
+              Are you sure you want to clear all transactions for this member?
+              This action cannot be undone.
+            </p>
+            <div className="flex gap-3">
+              <button
+                type="button"
+                disabled={isClearingAll}
+                onClick={() => setShowClearAllConfirm(false)}
+                className="flex-1 rounded-lg bg-muted py-2.5 font-medium text-foreground disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isClearingAll}
+                onClick={() => {
+                  if (isClearingAll) return;
+                  setIsClearingAll(true);
+                  try {
+                    const cleared = onClearAllTransactions(member.id);
+                    if (cleared !== false) {
+                      setShowClearAllConfirm(false);
+                    }
+                  } finally {
+                    setIsClearingAll(false);
+                  }
+                }}
+                className="flex-1 rounded-lg bg-danger py-2.5 font-medium text-white disabled:opacity-50"
+              >
+                {isClearingAll ? "Clearing..." : "Clear All"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Transaction Modal */}
+      <EditTransactionModal
+        isOpen={transactionToEdit !== null}
+        transaction={transactionToEdit}
+        onClose={() => setTransactionToEdit(null)}
+        onSave={(transactionId, updates) =>
+          onUpdateTransaction(member.id, transactionId, updates)
+        }
+      />
+
       {/* Edit Member Sheet using reusable component */}
       <AddMemberModal
         isOpen={showEditSheet}
@@ -1213,11 +1308,13 @@ export function MemberDetail({
 function TransactionItem({
   transaction,
   outstandingBalance,
+  onEditRequest,
   onDeleteRequest,
   onToggleCleared,
 }: {
   transaction: Transaction;
   outstandingBalance: number;
+  onEditRequest: () => void;
   onDeleteRequest: () => void;
   onToggleCleared: (transactionId: string, shouldClear: boolean) => void;
 }) {
@@ -1294,19 +1391,36 @@ function TransactionItem({
       </div>
 
       {showActions ? (
-        <div className="flex items-center gap-1.5">
+        <div className="flex shrink-0 items-center gap-1.5">
           <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onEditRequest();
+              setShowActions(false);
+            }}
+            className="rounded-md border border-sky-500/25 bg-sky-500/10 p-2 text-sky-600 transition-colors hover:bg-sky-500/15 active:scale-95 dark:text-sky-400"
+            aria-label="Edit transaction"
+            title="Edit transaction"
+          >
+            <Pencil className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
             onClick={(e) => {
               e.stopPropagation();
               onToggleCleared(transaction.id, !isCleared);
               setShowActions(false);
             }}
-            className={`rounded-md border p-1.5 ${
+            className={`rounded-md border p-2 transition-colors active:scale-95 ${
               isCleared
                 ? "border-border bg-muted text-foreground"
                 : "border-success/20 bg-success/10 text-success"
             }`}
             aria-label={
+              isCleared ? "Restore transaction" : "Mark transaction cleared"
+            }
+            title={
               isCleared ? "Restore transaction" : "Mark transaction cleared"
             }
           >
@@ -1317,13 +1431,15 @@ function TransactionItem({
             )}
           </button>
           <button
+            type="button"
             onClick={(e) => {
               e.stopPropagation();
               onDeleteRequest();
               setShowActions(false);
             }}
-            className="p-1.5 rounded-md bg-danger/10 text-danger"
+            className="rounded-md border border-danger/20 bg-danger/10 p-2 text-danger transition-colors hover:bg-danger/15 active:scale-95"
             aria-label="Delete transaction"
+            title="Delete transaction"
           >
             <Trash2 className="w-3.5 h-3.5" />
           </button>

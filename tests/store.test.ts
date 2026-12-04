@@ -1,12 +1,17 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
   AppState,
+  applyDateInputValue,
   calculateBalance,
   calculateTransactionSummary,
+  clearMemberTransactions,
   createBackup,
+  formatDate,
   migrateState,
   parseBackup,
   saveState,
+  toDateInputValue,
+  updateMemberTransaction,
 } from "../lib/store";
 
 const originalWindow = globalThis.window;
@@ -89,5 +94,169 @@ describe("migration and backups", () => {
     });
 
     expect(saveState(state)).toEqual({ ok: false, error: "storage-full" });
+  });
+});
+
+describe("transaction editing and clear all", () => {
+  const multiMemberState: AppState = {
+    activeBookId: "book-1",
+    books: [
+      {
+        id: "book-1",
+        name: "Trip",
+        createdAt: "2026-01-01T00:00:00.000Z",
+        members: [
+          {
+            id: "member-1",
+            name: "Aman",
+            transactions: [
+              {
+                id: "txn-1",
+                type: "lena",
+                amount: 100,
+                description: "Cab",
+                date: "2026-03-10T08:15:30.000Z",
+                category: "travel",
+              },
+              {
+                id: "txn-2",
+                type: "dena",
+                amount: 40,
+                description: "Snacks",
+                date: "2026-03-11T09:00:00.000Z",
+                clearedAt: "2026-03-12T10:00:00.000Z",
+              },
+            ],
+          },
+          {
+            id: "member-2",
+            name: "Riya",
+            transactions: [
+              {
+                id: "txn-3",
+                type: "lena",
+                amount: 250,
+                description: "Hotel",
+                date: "2026-03-09T12:00:00.000Z",
+              },
+            ],
+          },
+        ],
+      },
+      {
+        id: "book-2",
+        name: "Home",
+        createdAt: "2026-01-01T00:00:00.000Z",
+        members: [
+          {
+            id: "member-1",
+            name: "Aman",
+            transactions: [
+              {
+                id: "txn-99",
+                type: "lena",
+                amount: 500,
+                description: "Rent",
+                date: "2026-03-01T12:00:00.000Z",
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  };
+
+  it("preserves original timestamp when date input is unchanged during edit", () => {
+    const originalIso = "2026-03-10T08:15:30.000Z";
+    const dateInput = toDateInputValue(originalIso);
+    expect(applyDateInputValue(originalIso, dateInput)).toBe(originalIso);
+
+    const updated = updateMemberTransaction(multiMemberState, "member-1", "txn-1", {
+      description: "  Airport Cab  ",
+      amount: 175.5,
+      date: applyDateInputValue(originalIso, dateInput),
+    });
+
+    expect(updated).not.toBeNull();
+    const updatedTxn = updated!.books[0].members[0].transactions[0];
+    expect(updatedTxn).toEqual({
+      id: "txn-1",
+      type: "lena",
+      amount: 175.5,
+      description: "Airport Cab",
+      date: originalIso,
+      category: "travel",
+    });
+    expect(calculateBalance(updated!.books[0].members[0])).toBe(175.5);
+    expect(updated!.books[0].members[1].transactions).toHaveLength(1);
+    expect(updated!.books[1].members[0].transactions).toHaveLength(1);
+  });
+
+  it("updates date when explicitly changed and keeps other metadata intact", () => {
+    const originalIso = "2026-03-10T08:15:30.000Z";
+    const nextDate = applyDateInputValue(originalIso, "2026-02-15");
+    expect(nextDate).not.toBe(originalIso);
+    expect(toDateInputValue(nextDate)).toBe("2026-02-15");
+
+    const updated = updateMemberTransaction(multiMemberState, "member-1", "txn-2", {
+      description: "Dinner",
+      amount: 60,
+      date: nextDate,
+    });
+
+    const updatedTxn = updated!.books[0].members[0].transactions[1];
+    expect(updatedTxn.description).toBe("Dinner");
+    expect(updatedTxn.amount).toBe(60);
+    expect(updatedTxn.date).toBe(nextDate);
+    expect(updatedTxn.clearedAt).toBe("2026-03-12T10:00:00.000Z");
+  });
+
+  it("rejects invalid transaction edits", () => {
+    expect(
+      updateMemberTransaction(multiMemberState, "member-1", "txn-1", {
+        description: "   ",
+        amount: 50,
+        date: "2026-03-10",
+      }),
+    ).toBeNull();
+    expect(
+      updateMemberTransaction(multiMemberState, "member-1", "txn-1", {
+        description: "Cab",
+        amount: 0,
+        date: "2026-03-10",
+      }),
+    ).toBeNull();
+    expect(
+      updateMemberTransaction(multiMemberState, "member-1", "missing-id", {
+        description: "Cab",
+        amount: 50,
+        date: "2026-03-10",
+      }),
+    ).toBeNull();
+  });
+
+  it("clears all transactions only for the targeted member in the active book", () => {
+    const cleared = clearMemberTransactions(multiMemberState, "member-1");
+    expect(cleared).not.toBeNull();
+    expect(cleared!.books[0].members[0].transactions).toEqual([]);
+    expect(calculateBalance(cleared!.books[0].members[0])).toBe(0);
+    expect(cleared!.books[0].members[1].transactions).toHaveLength(1);
+    expect(cleared!.books[1].members[0].transactions).toHaveLength(1);
+    expect(clearMemberTransactions(cleared!, "member-1")).toBeNull();
+  });
+
+  it("formats calendar days accurately across Today and Yesterday", () => {
+    const now = new Date();
+    const todayIso = now.toISOString();
+    const yesterday = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate() - 1,
+      23,
+      59,
+      0,
+    );
+    expect(formatDate(todayIso)).toBe("Today");
+    expect(formatDate(yesterday.toISOString())).toBe("Yesterday");
   });
 });
