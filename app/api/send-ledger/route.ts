@@ -17,6 +17,9 @@ type SendLedgerPayload = {
   fileName?: string;
   pdfBase64?: string;
   summary?: LedgerSummary;
+  kind?: "ledger" | "clearance";
+  senderName?: string;
+  clearanceDate?: string;
 };
 
 const currencyFormatter = new Intl.NumberFormat("en-IN", {
@@ -101,6 +104,18 @@ export async function POST(request: Request) {
   const balanceColor = balance >= 0 ? "#16a34a" : "#dc2626";
   const safeMemberName = escapeHtml(memberName);
   const safeFileName = escapeHtml(fileName);
+  const isClearance = body.kind === "clearance";
+  const senderName = body.senderName?.trim() || "Hisaab Kitaab User";
+  const safeSenderName = escapeHtml(senderName);
+  const clearanceDate =
+    body.clearanceDate?.trim() ||
+    new Intl.DateTimeFormat("en-IN", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    }).format(new Date());
+  const safeClearanceDate = escapeHtml(clearanceDate);
+  const settledAmountFormatted = `₹${currencyFormatter.format(Math.abs(balance))}`;
 
   const transporter = nodemailer.createTransport({
     service: "gmail",
@@ -110,7 +125,75 @@ export async function POST(request: Request) {
     },
   });
 
-  const html = `
+  const subject = isClearance
+    ? "🎉 Congratulations! Our Hisab Is All Clear!"
+    : `Ledger for ${memberName}`;
+
+  const html = isClearance
+    ? `
+    <div style="margin:0;padding:16px;background:#f8fafc;font-family:Arial,sans-serif;color:#0f172a;">
+      <div style="width:100%;max-width:640px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:20px;overflow:hidden;">
+        <div style="padding:22px 20px;background:#0f172a;color:#ffffff;">
+          <div style="font-size:12px;letter-spacing:0.16em;text-transform:uppercase;opacity:0.72;">Hisaab Kitaab</div>
+          <h1 style="margin:10px 0 0;font-size:24px;line-height:1.25;">🎊 OUR HISAB IS ALL CLEAR! ✨</h1>
+        </div>
+
+        <div style="padding:20px;">
+          <p style="margin:0 0 14px;font-size:15px;line-height:1.7;color:#334155;">
+            Hi ${safeMemberName},
+          </p>
+          <p style="margin:0 0 14px;font-size:15px;line-height:1.7;color:#334155;">
+            Great news! 🥳
+          </p>
+          <p style="margin:0 0 14px;font-size:15px;line-height:1.7;color:#334155;">
+            We&apos;re happy to confirm that all our recorded transactions and outstanding amounts have been successfully settled up to <strong style="color:#0f172a;">${safeClearanceDate}</strong>.
+          </p>
+          <p style="margin:0 0 18px;font-size:15px;line-height:1.7;color:#334155;">
+            As of today, there are no pending transactions or outstanding amounts recorded between us for the cleared period.
+          </p>
+
+          <div style="margin:0 0 18px;padding:16px 18px;border:1px solid #bbf7d0;border-radius:16px;background:#f0fdf4;">
+            <div style="font-size:12px;font-weight:700;color:#15803d;text-transform:uppercase;letter-spacing:0.08em;">Status: FULLY SETTLED ✓</div>
+            <div style="margin-top:8px;font-size:15px;color:#0f172a;">
+              <strong>Total Amount Settled:</strong> ${settledAmountFormatted}
+            </div>
+            <div style="margin-top:4px;font-size:14px;color:#334155;">
+              <strong>Cleared Through:</strong> ${safeClearanceDate}
+            </div>
+          </div>
+
+          <table role="presentation" cellspacing="0" cellpadding="0" style="width:100%;border-collapse:separate;border-spacing:0 12px;margin:0 0 18px;">
+            ${renderSummaryCard("Total Credit", `+ ${formatCurrency(totalLena)}`, "#16a34a")}
+            ${renderSummaryCard("Total Debit", `- ${formatCurrency(totalDena)}`, "#dc2626")}
+          </table>
+
+          <p style="margin:0 0 14px;font-size:14px;line-height:1.7;color:#475569;">
+            Your transaction statement is attached to this email for your reference. It contains the details of the transactions covered by this clearance.
+          </p>
+          <p style="margin:0 0 14px;font-size:14px;line-height:1.7;color:#334155;">
+            Thank you for maintaining a clear and transparent financial record! 🤝
+          </p>
+          <p style="margin:0 0 18px;font-size:14px;line-height:1.7;color:#334155;">
+            Here&apos;s to more smooth and hassle-free dealings ahead! 🌟
+          </p>
+
+          <p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:#334155;">
+            Best Regards,<br />
+            <strong style="color:#0f172a;">${safeSenderName}</strong><br />
+            Hisaab Kitaab
+          </p>
+
+          <div style="padding:16px 18px;border-radius:16px;background:#f8fafc;border:1px solid #e2e8f0;">
+            <div style="font-size:12px;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:0.1em;">Powered By Hisaab Kitaab</div>
+            <div style="margin-top:6px;font-size:14px;line-height:1.6;color:#334155;">
+              This statement was generated from <a href="https://hisaaab.vercel.app" style="color:#0f172a;font-weight:700;text-decoration:none;">hisaaab.vercel.app</a>. You can manage balances, exports, and reminders there anytime.
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  `
+    : `
     <div style="margin:0;padding:16px;background:#f8fafc;font-family:Arial,sans-serif;color:#0f172a;">
       <div style="width:100%;max-width:640px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:20px;overflow:hidden;">
         <div style="padding:22px 20px;background:#0f172a;color:#ffffff;">
@@ -149,7 +232,7 @@ export async function POST(request: Request) {
     const info = await transporter.sendMail({
       from: `Hisaab Kitaab <${gmailUser}>`,
       to,
-      subject: `Ledger for ${memberName}`,
+      subject,
       html,
       attachments: [
         {

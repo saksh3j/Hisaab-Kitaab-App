@@ -586,6 +586,7 @@ export default function App() {
       <MemberDetail
         member={currentMember}
         members={activeBook.members}
+        userName={state.userName || ""}
         onBack={() => setSelectedMember(null)}
         onUpdateTransaction={handleUpdateTransaction}
         onDeleteTransaction={handleDeleteTransaction}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   Member,
@@ -22,6 +22,7 @@ import { AddTransactionModal } from "./add-transaction-modal";
 import {
   ArrowLeft,
   Download,
+  Info,
   Pencil,
   Trash2,
   ArrowDownLeft,
@@ -41,6 +42,7 @@ import { useSwipeToClose } from "@/hooks/use-swipe-to-close";
 interface MemberDetailProps {
   member: Member;
   members: Member[];
+  userName: string;
   onBack: () => void;
   onUpdateTransaction: (
     memberId: string,
@@ -82,6 +84,7 @@ function getDialogTransitionStyles(isVisible: boolean): {
 export function MemberDetail({
   member,
   members,
+  userName,
   onBack,
   onUpdateTransaction,
   onDeleteTransaction,
@@ -93,7 +96,10 @@ export function MemberDetail({
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showClearAllConfirm, setShowClearAllConfirm] = useState(false);
   const [isClearingAll, setIsClearingAll] = useState(false);
+  const isSendingClearanceRef = useRef(false);
   const [transactionToEdit, setTransactionToEdit] =
+    useState<Transaction | null>(null);
+  const [fullNameTransaction, setFullNameTransaction] =
     useState<Transaction | null>(null);
   const [transactionToDelete, setTransactionToDelete] =
     useState<Transaction | null>(null);
@@ -111,12 +117,19 @@ export function MemberDetail({
   useBackHandler(showClearAllConfirm, () => {
     if (!isClearingAll) setShowClearAllConfirm(false);
   });
+  useBackHandler(fullNameTransaction !== null, () =>
+    setFullNameTransaction(null),
+  );
   useBackHandler(transactionToDelete !== null, () =>
     setTransactionToDelete(null),
   );
   const deleteConfirmTransition = useModalTransition(showDeleteConfirm, 180);
   const clearAllConfirmTransition = useModalTransition(
     showClearAllConfirm,
+    180,
+  );
+  const fullNameTransition = useModalTransition(
+    fullNameTransaction !== null,
     180,
   );
   const transactionDeleteTransition = useModalTransition(
@@ -807,6 +820,120 @@ export function MemberDetail({
     }
   };
 
+  const sendClearanceEmail = async (payload: {
+    to: string;
+    memberName: string;
+    fileName: string;
+    pdfBase64: string;
+    summary: { totalLena: number; totalDena: number; balance: number };
+    senderName: string;
+    clearanceDate: string;
+  }) => {
+    if (typeof window === "undefined" || isSendingClearanceRef.current) return;
+
+    if (!navigator.onLine) {
+      toast.error("Cleared, but email could not be sent offline.", {
+        description: "Connect to the internet and tap Retry.",
+        duration: 6000,
+        action: {
+          label: "Retry",
+          onClick: () => {
+            void sendClearanceEmail(payload);
+          },
+        },
+      });
+      return;
+    }
+
+    isSendingClearanceRef.current = true;
+    try {
+      const response = await fetch("/api/send-ledger", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          ...payload,
+          kind: "clearance",
+        }),
+      });
+
+      const data = (await response.json().catch(() => null)) as {
+        error?: string;
+        ok?: boolean;
+      } | null;
+
+      if (!response.ok) {
+        throw new Error(data?.error || "Unable to send clearance email.");
+      }
+
+      toast.success("Clearance confirmation email sent!", {
+        description: `Sent to ${payload.to}`,
+        duration: 3000,
+      });
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : "Unable to send clearance email.";
+      toast.error("Cleared, but email failed to send.", {
+        description: message,
+        duration: 6000,
+        action: {
+          label: "Retry",
+          onClick: () => {
+            void sendClearanceEmail(payload);
+          },
+        },
+      });
+    } finally {
+      isSendingClearanceRef.current = false;
+    }
+  };
+
+  const handleConfirmClearAll = async () => {
+    if (isClearingAll) return;
+    setIsClearingAll(true);
+
+    try {
+      const targetEmail = member.email?.trim().toLowerCase() ?? "";
+      const hasValidEmail = Boolean(targetEmail && EMAIL_REGEX.test(targetEmail));
+      let emailPayload: Parameters<typeof sendClearanceEmail>[0] | null = null;
+
+      if (hasValidEmail) {
+        const pdf = await createPdfDocument();
+        if (pdf) {
+          const pdfBase64 = pdf.doc.output("datauristring").split(",")[1];
+          const clearanceDate = new Intl.DateTimeFormat("en-IN", {
+            day: "2-digit",
+            month: "short",
+            year: "numeric",
+          }).format(new Date());
+
+          emailPayload = {
+            to: targetEmail,
+            memberName: member.name,
+            fileName: pdf.fileName,
+            pdfBase64,
+            summary: pdf.summary,
+            senderName: userName.trim() || "Hisaab Kitaab User",
+            clearanceDate,
+          };
+        }
+      }
+
+      const cleared = onClearAllTransactions(member.id);
+      if (cleared !== false) {
+        setShowClearAllConfirm(false);
+        if (emailPayload) {
+          void sendClearanceEmail(emailPayload);
+        }
+      }
+    } finally {
+      setIsClearingAll(false);
+    }
+  };
+
   const openEditSheet = () => {
     setShowEditSheet(true);
   };
@@ -815,6 +942,8 @@ export function MemberDetail({
     getDialogTransitionStyles(deleteConfirmTransition.isVisible);
   const { overlay: clearAllOverlayStyle, dialog: clearAllDialogStyle } =
     getDialogTransitionStyles(clearAllConfirmTransition.isVisible);
+  const { overlay: fullNameOverlayStyle, dialog: fullNameDialogStyle } =
+    getDialogTransitionStyles(fullNameTransition.isVisible);
   const { overlay: emailOverlayStyle, dialog: emailDialogStyle } =
     getDialogTransitionStyles(emailCaptureTransition.isVisible);
   const {
@@ -1005,6 +1134,7 @@ export function MemberDetail({
                   outstandingBalance={
                     outstandingAfterTransaction.get(transaction.id) ?? 0
                   }
+                  onViewFullName={() => setFullNameTransaction(transaction)}
                   onEditRequest={() => setTransactionToEdit(transaction)}
                   onDeleteRequest={() => setTransactionToDelete(transaction)}
                   onToggleCleared={onToggleTransactionCleared}
@@ -1259,22 +1389,50 @@ export function MemberDetail({
                 type="button"
                 disabled={isClearingAll}
                 onClick={() => {
-                  if (isClearingAll) return;
-                  setIsClearingAll(true);
-                  try {
-                    const cleared = onClearAllTransactions(member.id);
-                    if (cleared !== false) {
-                      setShowClearAllConfirm(false);
-                    }
-                  } finally {
-                    setIsClearingAll(false);
-                  }
+                  void handleConfirmClearAll();
                 }}
                 className="flex-1 rounded-lg bg-danger py-2.5 font-medium text-white disabled:opacity-50"
               >
                 {isClearingAll ? "Clearing..." : "Clear All"}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {fullNameTransition.isMounted && fullNameTransaction && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black/50"
+            style={fullNameOverlayStyle}
+            onClick={() => setFullNameTransaction(null)}
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="full-transaction-name-title"
+            className="relative w-full max-w-sm rounded-2xl border border-border bg-popover p-4 shadow-2xl"
+            style={fullNameDialogStyle}
+          >
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <h3
+                id="full-transaction-name-title"
+                className="text-xs font-semibold uppercase tracking-wide text-muted-foreground"
+              >
+                Transaction Name
+              </h3>
+              <button
+                type="button"
+                onClick={() => setFullNameTransaction(null)}
+                aria-label="Close full transaction name"
+                className="rounded-lg p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="break-words whitespace-pre-wrap text-sm font-medium leading-relaxed text-foreground">
+              {fullNameTransaction.description}
+            </p>
           </div>
         </div>
       )}
@@ -1311,22 +1469,46 @@ export function MemberDetail({
 function TransactionItem({
   transaction,
   outstandingBalance,
+  onViewFullName,
   onEditRequest,
   onDeleteRequest,
   onToggleCleared,
 }: {
   transaction: Transaction;
   outstandingBalance: number;
+  onViewFullName: () => void;
   onEditRequest: () => void;
   onDeleteRequest: () => void;
   onToggleCleared: (transactionId: string, shouldClear: boolean) => void;
 }) {
   const [showActions, setShowActions] = useState(false);
+  const [isTruncated, setIsTruncated] = useState(false);
+  const nameRef = useRef<HTMLParagraphElement>(null);
   const isLena = transaction.type === "lena";
   const isCleared = isTransactionCleared(transaction);
   const cat = transaction.category
     ? CATEGORIES.find((c) => c.id === transaction.category)
     : null;
+
+  useEffect(() => {
+    const el = nameRef.current;
+    if (!el) return;
+
+    const checkTruncation = () => {
+      setIsTruncated(el.scrollWidth > el.clientWidth + 1);
+    };
+
+    checkTruncation();
+
+    if (typeof ResizeObserver !== "undefined") {
+      const observer = new ResizeObserver(checkTruncation);
+      observer.observe(el);
+      return () => observer.disconnect();
+    }
+
+    window.addEventListener("resize", checkTruncation);
+    return () => window.removeEventListener("resize", checkTruncation);
+  }, [transaction.description, showActions]);
 
   return (
     <div
@@ -1352,12 +1534,27 @@ function TransactionItem({
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-1.5">
           <p
+            ref={nameRef}
             className={`truncate text-sm font-medium ${
               isCleared ? "text-muted-foreground line-through" : ""
             }`}
           >
             {transaction.description}
           </p>
+          {isTruncated && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onViewFullName();
+              }}
+              aria-label="View full transaction name"
+              title="View full transaction name"
+              className="-m-0.5 shrink-0 rounded-full p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              <Info className="h-3.5 w-3.5" />
+            </button>
+          )}
           {isCleared && (
             <span className="rounded-full border border-success/20 bg-success/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-success">
               Cleared
