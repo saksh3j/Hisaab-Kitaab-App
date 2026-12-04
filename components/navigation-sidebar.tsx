@@ -12,6 +12,8 @@ import {
   Heart,
   Info,
   Moon,
+  Palette,
+  Settings,
   Sun,
   Trash2,
   Upload,
@@ -33,7 +35,14 @@ import { useBackHandler } from "@/hooks/use-back-handler";
 import { useModalTransition } from "@/hooks/use-modal-transition";
 import { useSwipeToClose } from "@/hooks/use-swipe-to-close";
 
-type ActiveSidebarSection = "theme" | "backup" | "storage" | "about" | null;
+type ActiveSidebarSection =
+  | "settings"
+  | "customization"
+  | "theme"
+  | "backup"
+  | "storage"
+  | "about"
+  | null;
 
 interface NavigationSidebarProps {
   isOpen: boolean;
@@ -43,6 +52,7 @@ interface NavigationSidebarProps {
   membersCount: number;
   edgeDragOffset: number | null;
   onClose: () => void;
+  onOpenBooks: () => void;
   onRestoreState: (
     restoredState: AppState,
     restoredTheme?: ThemePreference,
@@ -63,6 +73,7 @@ export function NavigationSidebar({
   membersCount,
   edgeDragOffset,
   onClose,
+  onOpenBooks,
   onRestoreState,
   onClearAllData,
 }: NavigationSidebarProps) {
@@ -333,9 +344,16 @@ export function NavigationSidebar({
               </button>
             </div>
 
-            {/* Active Book Context */}
+            {/* Clickable Active Book Context */}
             <div className="px-3 pt-4 pb-2">
-              <div className="flex items-center gap-2.5 rounded-xl border border-border/70 bg-muted/40 px-3 py-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenBooks();
+                }}
+                className="flex w-full items-center gap-2.5 rounded-xl border border-border/70 bg-muted/40 px-3 py-2.5 text-left transition-colors hover:bg-muted/70 active:scale-[0.99]"
+              >
                 <BookOpen className="h-4 w-4 shrink-0 text-primary" />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-xs font-semibold text-foreground">
@@ -345,60 +363,23 @@ export function NavigationSidebar({
                     {membersCount} member{membersCount === 1 ? "" : "s"}
                   </p>
                 </div>
-              </div>
+                <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+              </button>
             </div>
 
-            {/* Direct Sidebar Menu Options */}
+            {/* Three Main Sidebar Buttons */}
             <nav className="flex-1 overflow-y-auto px-3 py-2">
               <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card/70">
                 <button
                   type="button"
-                  onClick={() => openSection("theme")}
+                  onClick={() => openSection("settings")}
                   className="flex w-full items-center gap-3 px-3.5 py-3 text-left transition-colors hover:bg-muted/50 active:bg-muted"
                 >
                   <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-foreground">
-                    {mounted && resolvedTheme === "dark" ? (
-                      <Moon className="h-4 w-4" />
-                    ) : (
-                      <Sun className="h-4 w-4" />
-                    )}
+                    <Settings className="h-4 w-4" />
                   </div>
                   <span className="flex-1 text-sm font-medium text-foreground">
-                    App Theme
-                  </span>
-                  <span className="text-xs font-medium text-muted-foreground">
-                    {currentThemeLabel}
-                  </span>
-                  <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => openSection("backup")}
-                  className="flex w-full items-center gap-3 px-3.5 py-3 text-left transition-colors hover:bg-muted/50 active:bg-muted"
-                >
-                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-foreground">
-                    <Download className="h-4 w-4" />
-                  </div>
-                  <span className="flex-1 text-sm font-medium text-foreground">
-                    Backup &amp; Restore
-                  </span>
-                  <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => openSection("storage")}
-                  className="flex w-full items-center gap-3 px-3.5 py-3 text-left transition-colors hover:bg-muted/50 active:bg-muted"
-                >
-                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-foreground">
-                    <HardDrive className="h-4 w-4" />
-                  </div>
-                  <span className="flex-1 text-sm font-medium text-foreground">
-                    Manage Storage
-                  </span>
-                  <span className="font-mono text-xs text-muted-foreground tabular-nums">
-                    {storageSizeLabel}
+                    Settings
                   </span>
                   <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
                 </button>
@@ -416,6 +397,23 @@ export function NavigationSidebar({
                   </span>
                   <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
                 </button>
+
+                <button
+                  type="button"
+                  onClick={() => openSection("customization")}
+                  className="flex w-full items-center gap-3 px-3.5 py-3 text-left transition-colors hover:bg-muted/50 active:bg-muted"
+                >
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-foreground">
+                    <Palette className="h-4 w-4" />
+                  </div>
+                  <span className="flex-1 text-sm font-medium text-foreground">
+                    Customization
+                  </span>
+                  <span className="text-xs font-medium text-muted-foreground">
+                    {currentThemeLabel}
+                  </span>
+                  <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+                </button>
               </div>
             </nav>
 
@@ -427,6 +425,81 @@ export function NavigationSidebar({
           </aside>
         </div>
       )}
+
+      {/* Settings Sheet (Backup & Restore + Manage Storage) */}
+      <SidebarSheet
+        isOpen={activeSection === "settings"}
+        title="Settings"
+        subtitle="Backup, restore and local storage management."
+        onClose={closeSection}
+      >
+        <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-background">
+          <button
+            type="button"
+            onClick={() => {
+              setRestoreError("");
+              setActiveSection("backup");
+            }}
+            className="flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-muted/40 active:bg-muted/60"
+          >
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-muted text-foreground">
+              <Download className="h-4 w-4" />
+            </div>
+            <span className="flex-1 text-sm font-medium text-foreground">
+              Backup &amp; Restore
+            </span>
+            <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveSection("storage")}
+            className="flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-muted/40 active:bg-muted/60"
+          >
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-muted text-foreground">
+              <HardDrive className="h-4 w-4" />
+            </div>
+            <span className="flex-1 text-sm font-medium text-foreground">
+              Manage Storage
+            </span>
+            <span className="font-mono text-xs text-muted-foreground tabular-nums">
+              {storageSizeLabel}
+            </span>
+            <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+          </button>
+        </div>
+      </SidebarSheet>
+
+      {/* Customization Sheet (App Theme) */}
+      <SidebarSheet
+        isOpen={activeSection === "customization"}
+        title="Customization"
+        subtitle="Personalize how Hisaab Kitaab looks."
+        onClose={closeSection}
+      >
+        <div className="overflow-hidden rounded-2xl border border-border bg-background">
+          <button
+            type="button"
+            onClick={() => setActiveSection("theme")}
+            className="flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-muted/40 active:bg-muted/60"
+          >
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-muted text-foreground">
+              {mounted && resolvedTheme === "dark" ? (
+                <Moon className="h-4 w-4" />
+              ) : (
+                <Sun className="h-4 w-4" />
+              )}
+            </div>
+            <span className="flex-1 text-sm font-medium text-foreground">
+              App Theme
+            </span>
+            <span className="text-xs font-medium text-muted-foreground">
+              {currentThemeLabel}
+            </span>
+            <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+          </button>
+        </div>
+      </SidebarSheet>
 
       {/* Theme Sheet */}
       <SidebarSheet
