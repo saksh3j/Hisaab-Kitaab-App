@@ -386,43 +386,34 @@ export function NavigationSidebar({
             {currentView === "root" ? (
               <>
                 {/* Sidebar Header */}
-                <div className="flex items-center justify-between border-b border-border px-4 py-4">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <Image
-                      src="/icon-192.png"
-                      alt="Hisaab Kitaab"
-                      width={40}
-                      height={40}
-                      className="h-10 w-10 shrink-0 rounded-xl object-contain shadow-sm"
+                <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-4">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenProfile();
+                    }}
+                    aria-label="Edit profile"
+                    className="group flex min-w-0 flex-1 items-center gap-3 text-left transition-opacity active:opacity-80"
+                  >
+                    <Avatar
+                      name={userName}
+                      avatar={state.userAvatar}
+                      size="lg"
+                      className="border-2 border-border/80 shadow-sm"
                     />
-                    <div className="min-w-0">
+                    <div className="flex min-w-0 items-center gap-1.5">
                       <p className="truncate text-sm font-bold text-foreground">
-                        Hisaab Kitaab
+                        Hi, {userName} 👋
                       </p>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onClose();
-                          onOpenProfile();
-                        }}
-                        className="mt-0.5 inline-flex max-w-full items-center gap-1.5 rounded-full text-left text-xs text-muted-foreground transition-colors hover:text-foreground"
-                      >
-                        <Avatar
-                          name={userName}
-                          avatar={state.userAvatar}
-                          size="xs"
-                          className="h-4 w-4"
-                        />
-                        <span className="truncate">Hi, {userName}</span>
-                        <Pencil className="h-2.5 w-2.5 shrink-0 opacity-70" />
-                      </button>
+                      <Pencil className="h-3.5 w-3.5 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground" />
                     </div>
-                  </div>
+                  </button>
                   <button
                     type="button"
                     onClick={onClose}
                     aria-label="Close navigation menu"
-                    className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                    className="shrink-0 rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                   >
                     <X className="h-4 w-4" />
                   </button>
@@ -959,9 +950,9 @@ export function NavigationSidebar({
               </>
             )}
 
-            <div className="border-t border-border px-4 py-3">
-              <p className="text-[11px] text-muted-foreground">
-                Offline-first personal ledger
+            <div className="border-t border-border px-4 py-3 text-center">
+              <p className="text-xs font-medium tracking-wide text-muted-foreground">
+                Hisaab tight, tension light! 😎
               </p>
             </div>
 
