@@ -586,6 +586,8 @@ export function HomePage({
         isOpen={transactionMode !== null}
         members={members}
         categories={categories}
+        currentUserName={userName}
+        currentUserAvatar={state.userAvatar}
         mode={transactionMode}
         onClose={() => setTransactionMode(null)}
         onAdd={onAddTransaction}

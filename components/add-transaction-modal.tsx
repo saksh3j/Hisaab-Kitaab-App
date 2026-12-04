@@ -13,6 +13,8 @@ import {
   Pencil,
   ArrowRightLeft,
 } from "lucide-react";
+import { AvatarData } from "@/lib/avatar";
+import { Avatar } from "@/components/avatar";
 import {
   Member,
   CategoryItem,
@@ -38,6 +40,8 @@ interface AddTransactionModalProps {
   isOpen: boolean;
   members: Member[];
   categories?: CategoryItem[];
+  currentUserName?: string;
+  currentUserAvatar?: AvatarData;
   mode: "payment" | "expense" | null;
   onClose: () => void;
   onAdd?: (
@@ -83,6 +87,8 @@ export function AddTransactionModal({
   isOpen,
   members,
   categories,
+  currentUserName,
+  currentUserAvatar,
   mode,
   onClose,
   onAdd,
@@ -1044,7 +1050,13 @@ export function AddTransactionModal({
                             <Check className="h-3 w-3 text-background" />
                           )}
                         </div>
-                        <span className="flex-1 text-left text-sm">
+                        <Avatar
+                          name={member.name}
+                          avatar={member.avatar}
+                          size="sm"
+                          className="h-7 w-7"
+                        />
+                        <span className="flex-1 truncate text-left text-sm">
                           {member.name}
                         </span>
                       </button>
@@ -1138,9 +1150,17 @@ export function AddTransactionModal({
                         key={memberId}
                         className="flex items-center justify-between gap-3 rounded-2xl bg-background px-3 py-3 sm:px-4"
                       >
-                        <span className="min-w-0 flex-1 truncate text-sm font-medium sm:text-base">
-                          {member.name}
-                        </span>
+                        <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                          <Avatar
+                            name={member.name}
+                            avatar={member.avatar}
+                            size="sm"
+                            className="h-7 w-7"
+                          />
+                          <span className="min-w-0 truncate text-sm font-medium sm:text-base">
+                            {member.name}
+                          </span>
+                        </div>
                         {splitMode === "custom" ? (
                           <div className="relative w-24 shrink-0 sm:w-28">
                             <span className="absolute top-1/2 left-3 -translate-y-1/2 text-xs font-mono text-muted-foreground">
@@ -1173,9 +1193,17 @@ export function AddTransactionModal({
 
                   {shouldIncludeMe && (
                     <div className="flex items-center justify-between gap-3 rounded-2xl border border-dashed border-border bg-background px-3 py-3 sm:px-4">
-                      <span className="text-sm font-medium sm:text-base">
-                        You
-                      </span>
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <Avatar
+                          name={currentUserName || "You"}
+                          avatar={currentUserAvatar}
+                          size="sm"
+                          className="h-7 w-7"
+                        />
+                        <span className="text-sm font-medium sm:text-base">
+                          You
+                        </span>
+                      </div>
                       <span className="shrink-0 text-sm font-semibold font-mono sm:text-base">
                         {formatCurrency(selfSplitAmount)}
                       </span>
