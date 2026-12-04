@@ -223,7 +223,7 @@ export function TransactionHistoryScreen({
               [
                 { id: "all", label: "All" },
                 { id: "lena", label: "Lena" },
-                { id: "dena", label: "Dena" },
+                { id: "dena", label: "Liye The" },
               ] as const
             ).map((option) => {
               const active = typeFilter === option.id;
