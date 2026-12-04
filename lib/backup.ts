@@ -1,4 +1,10 @@
-import { AppState, STORAGE_KEY, createBackup } from "@/lib/store";
+import {
+  AppState,
+  BackupPreferences,
+  STORAGE_KEY,
+  THEME_STORAGE_KEY,
+  createBackup,
+} from "@/lib/store";
 
 export interface AppDataStats {
   booksCount: number;
@@ -6,14 +12,36 @@ export interface AppDataStats {
   transactionsCount: number;
 }
 
+export function getSavedThemePreference(): BackupPreferences | undefined {
+  if (typeof window === "undefined") return undefined;
+  try {
+    const theme = localStorage.getItem(THEME_STORAGE_KEY);
+    if (theme === "light" || theme === "dark" || theme === "system") {
+      return { theme };
+    }
+  } catch {
+    // Ignore storage read issues.
+  }
+  return undefined;
+}
+
+export function getBackupFileName(date = new Date()): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `Hisaab-Kitaab-Backup-${year}-${month}-${day}.json`;
+}
+
 export function downloadBackup(state: AppState) {
-  const blob = new Blob([createBackup(state)], { type: "application/json" });
+  const preferences = getSavedThemePreference();
+  const blob = new Blob([createBackup(state, preferences)], {
+    type: "application/json",
+  });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
-  const date = new Date().toISOString().slice(0, 10);
 
   anchor.href = url;
-  anchor.download = `hisaab-kitaab-backup-${date}.json`;
+  anchor.download = getBackupFileName();
   anchor.click();
   URL.revokeObjectURL(url);
 }

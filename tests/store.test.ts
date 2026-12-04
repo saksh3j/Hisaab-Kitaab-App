@@ -12,6 +12,7 @@ import {
   migrateState,
   moveMemberTransaction,
   parseBackup,
+  parseBackupWithPreferences,
   saveState,
   toDateInputValue,
   updateMemberTransaction,
@@ -19,6 +20,7 @@ import {
 import {
   formatStorageSize,
   getAppDataStats,
+  getBackupFileName,
   getStoredDataSizeBytes,
 } from "../lib/backup";
 
@@ -356,10 +358,37 @@ describe("settings storage, backup validation, and clear all data", () => {
     expect(getStoredDataSizeBytes(state)).toBeGreaterThan(100);
   });
 
-  it("rejects backups with malformed member structures", () => {
+  it("exports structured v2 backups with theme preference and validates strictly on restore", () => {
+    const serialized = createBackup(state, { theme: "dark" });
+    const parsedJson = JSON.parse(serialized);
+    expect(parsedJson.app).toBe("Hisaab Kitaab");
+    expect(parsedJson.formatVersion).toBe(2);
+    expect(parsedJson.data).toEqual(state);
+    expect(parsedJson.preferences).toEqual({ theme: "dark" });
+
+    const restored = parseBackupWithPreferences(serialized);
+    expect(restored).toEqual({ state, preferences: { theme: "dark" } });
+    expect(getBackupFileName(new Date(2026, 11, 4))).toBe(
+      "Hisaab-Kitaab-Backup-2026-12-04.json",
+    );
+  });
+
+  it("rejects backups from wrong app, unsupported versions, or malformed records", () => {
+    expect(
+      parseBackupWithPreferences(
+        JSON.stringify({ app: "Other App", formatVersion: 2, data: state }),
+      ),
+    ).toBeNull();
+    expect(
+      parseBackupWithPreferences(
+        JSON.stringify({ app: "Hisaab Kitaab", formatVersion: 99, data: state }),
+      ),
+    ).toBeNull();
+
     const corruptBackup = JSON.stringify({
-      version: 1,
-      state: {
+      app: "Hisaab Kitaab",
+      formatVersion: 2,
+      data: {
         activeBookId: "b1",
         books: [{ id: "b1", name: "Main", members: [{ id: "m1" }] }],
       },

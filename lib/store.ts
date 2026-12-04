@@ -118,12 +118,29 @@ export interface AppState {
 }
 
 export const STORAGE_KEY = "hisaab-kitaab-data";
-export const BACKUP_VERSION = 1;
+export const THEME_STORAGE_KEY = "hk-theme";
+export const BACKUP_APP_NAME = "Hisaab Kitaab";
+export const BACKUP_VERSION = 2;
+
+export type ThemePreference = "light" | "dark" | "system";
+
+export interface BackupPreferences {
+  theme?: ThemePreference;
+}
 
 export interface BackupFile {
-  version: number;
+  app?: string;
+  formatVersion?: number;
+  version?: number;
   exportedAt: string;
+  data?: AppState;
+  state?: AppState;
+  preferences?: BackupPreferences;
+}
+
+export interface ParsedBackupResult {
   state: AppState;
+  preferences?: BackupPreferences;
 }
 
 export type SaveStateResult =
@@ -144,26 +161,70 @@ export function createDefaultState(): AppState {
   return { books: [defaultBook], activeBookId: defaultBook.id };
 }
 
+function isValidTransaction(value: unknown): value is Transaction {
+  if (!value || typeof value !== "object") return false;
+  const txn = value as Partial<Transaction>;
+
+  if (
+    typeof txn.id !== "string" ||
+    !txn.id.trim() ||
+    (txn.type !== "lena" && txn.type !== "dena") ||
+    typeof txn.amount !== "number" ||
+    !Number.isFinite(txn.amount) ||
+    txn.amount <= 0 ||
+    typeof txn.description !== "string" ||
+    typeof txn.date !== "string" ||
+    !txn.date.trim() ||
+    Number.isNaN(new Date(txn.date).getTime())
+  ) {
+    return false;
+  }
+
+  if (txn.clearedAt !== undefined && typeof txn.clearedAt !== "string") {
+    return false;
+  }
+  if (
+    txn.splitWith !== undefined &&
+    (!Array.isArray(txn.splitWith) ||
+      !txn.splitWith.every((id) => typeof id === "string"))
+  ) {
+    return false;
+  }
+
+  return true;
+}
+
+function isValidMember(value: unknown): value is Member {
+  if (!value || typeof value !== "object") return false;
+  const member = value as Partial<Member>;
+
+  return (
+    typeof member.id === "string" &&
+    Boolean(member.id.trim()) &&
+    typeof member.name === "string" &&
+    Boolean(member.name.trim()) &&
+    Array.isArray(member.transactions) &&
+    member.transactions.every(isValidTransaction)
+  );
+}
+
 function isAppState(value: unknown): value is AppState {
   if (!value || typeof value !== "object") return false;
 
   const candidate = value as Partial<AppState>;
   return (
     Array.isArray(candidate.books) &&
+    candidate.books.length > 0 &&
     typeof candidate.activeBookId === "string" &&
     candidate.books.every(
       (book) =>
         book &&
         typeof book.id === "string" &&
+        Boolean(book.id.trim()) &&
         typeof book.name === "string" &&
+        Boolean(book.name.trim()) &&
         Array.isArray(book.members) &&
-        book.members.every(
-          (member) =>
-            member &&
-            typeof member.id === "string" &&
-            typeof member.name === "string" &&
-            Array.isArray(member.transactions),
-        ),
+        book.members.every(isValidMember),
     )
   );
 }
@@ -195,21 +256,68 @@ export function migrateState(value: unknown): AppState | null {
   };
 }
 
-export function parseBackup(serialized: string): AppState | null {
+function isThemePreference(value: unknown): value is ThemePreference {
+  return value === "light" || value === "dark" || value === "system";
+}
+
+export function parseBackupWithPreferences(
+  serialized: string,
+): ParsedBackupResult | null {
   try {
     const parsed = JSON.parse(serialized) as BackupFile | AppState;
-    const state = "state" in parsed ? parsed.state : parsed;
-    return migrateState(state);
+    if (!parsed || typeof parsed !== "object") return null;
+
+    let rawState: unknown = parsed;
+    let preferences: BackupPreferences | undefined;
+
+    if ("data" in parsed || "state" in parsed || "formatVersion" in parsed || "app" in parsed) {
+      const file = parsed as BackupFile;
+      if (file.app !== undefined && file.app !== BACKUP_APP_NAME) {
+        return null;
+      }
+
+      const fileVersion = file.formatVersion ?? file.version;
+      if (
+        fileVersion !== undefined &&
+        (typeof fileVersion !== "number" ||
+          !Number.isInteger(fileVersion) ||
+          fileVersion < 1 ||
+          fileVersion > BACKUP_VERSION)
+      ) {
+        return null;
+      }
+
+      rawState = file.data ?? file.state;
+      if (file.preferences && typeof file.preferences === "object") {
+        if (isThemePreference(file.preferences.theme)) {
+          preferences = { theme: file.preferences.theme };
+        }
+      }
+    }
+
+    const migrated = migrateState(rawState);
+    if (!migrated) return null;
+
+    return { state: migrated, preferences };
   } catch {
     return null;
   }
 }
 
-export function createBackup(state: AppState): string {
+export function parseBackup(serialized: string): AppState | null {
+  return parseBackupWithPreferences(serialized)?.state ?? null;
+}
+
+export function createBackup(
+  state: AppState,
+  preferences?: BackupPreferences,
+): string {
   const backup: BackupFile = {
-    version: BACKUP_VERSION,
+    app: BACKUP_APP_NAME,
+    formatVersion: BACKUP_VERSION,
     exportedAt: new Date().toISOString(),
-    state,
+    data: state,
+    ...(preferences?.theme ? { preferences: { theme: preferences.theme } } : {}),
   };
 
   return JSON.stringify(backup, null, 2);

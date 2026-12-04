@@ -6,6 +6,7 @@ import {
   Member,
   Book,
   AppState,
+  ThemePreference,
   TransactionCategory,
   TransactionSplit,
   CATEGORIES,
@@ -61,7 +62,11 @@ interface HomePageProps {
   onRenameBook: (bookId: string, name: string) => void;
   onDeleteBook: (bookId: string) => void;
   onUpdateUserName: (name: string) => void;
-  onOpenSettings: () => void;
+  onRestoreState: (
+    restoredState: AppState,
+    restoredTheme?: ThemePreference,
+  ) => boolean;
+  onClearAllData: () => void;
 }
 
 export function HomePage({
@@ -76,7 +81,8 @@ export function HomePage({
   onRenameBook,
   onDeleteBook,
   onUpdateUserName,
-  onOpenSettings,
+  onRestoreState,
+  onClearAllData,
 }: HomePageProps) {
   const [search, setSearch] = useState("");
   const [showAddMember, setShowAddMember] = useState(false);
@@ -881,12 +887,14 @@ export function HomePage({
       />
       <NavigationSidebar
         isOpen={showSidebar}
+        state={state}
         userName={userName}
         activeBookName={activeBook.name}
         membersCount={members.length}
         edgeDragOffset={edgeDragOffset}
         onClose={() => setShowSidebar(false)}
-        onOpenSettings={onOpenSettings}
+        onRestoreState={onRestoreState}
+        onClearAllData={onClearAllData}
       />
     </div>
   );

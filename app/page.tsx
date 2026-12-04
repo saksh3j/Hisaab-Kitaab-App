@@ -1,14 +1,15 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
+import { useTheme } from "next-themes";
 import { toast } from "sonner";
 import { HomePage } from "@/components/home-page";
 import { MemberDetail } from "@/components/member-detail";
-import { SettingsScreen } from "@/components/settings-screen";
 import { useBackHandler } from "@/hooks/use-back-handler";
 import {
   Member,
   AppState,
+  ThemePreference,
   TransactionCategory,
   TransactionSplit,
   TransactionEditUpdates,
@@ -30,15 +31,14 @@ export default function App() {
     activeBookId: "",
     userName: "",
   });
+  const { setTheme } = useTheme();
   const [selectedMember, setSelectedMember] = useState<Member | null>(null);
-  const [showSettings, setShowSettings] = useState(false);
   const [isLoaded, setIsLoaded] = useState(false);
   const [nameInput, setNameInput] = useState("");
   const stateRef = useRef(state);
   const hasShownStorageError = useRef(false);
 
   useBackHandler(selectedMember !== null, () => setSelectedMember(null));
-  useBackHandler(showSettings, () => setShowSettings(false));
 
   useEffect(() => {
     const initialState = getInitialState();
@@ -546,18 +546,20 @@ export default function App() {
     stateRef.current = cleanState;
     setState(cleanState);
     setSelectedMember(null);
-    setShowSettings(false);
     setNameInput("");
     toast.success("All application data cleared.");
   }, []);
 
   const handleRestoreState = useCallback(
-    (restoredState: AppState) => {
+    (restoredState: AppState, restoredTheme?: ThemePreference) => {
       if (!updateState(() => restoredState)) return false;
+      if (restoredTheme) {
+        setTheme(restoredTheme);
+      }
       setSelectedMember(null);
       return true;
     },
-    [updateState],
+    [setTheme, updateState],
   );
 
   // ── Loading ───────────────────────────────────────────────
@@ -630,18 +632,6 @@ export default function App() {
 
   const activeBook = getActiveBook(state);
 
-  // ── Settings ──────────────────────────────────────────────
-  if (showSettings) {
-    return (
-      <SettingsScreen
-        state={state}
-        onBack={() => setShowSettings(false)}
-        onRestoreState={handleRestoreState}
-        onClearAllData={handleClearAllData}
-      />
-    );
-  }
-
   // ── Member Detail ─────────────────────────────────────────
   if (selectedMember) {
     const currentMember = activeBook.members.find(
@@ -682,7 +672,8 @@ export default function App() {
       onRenameBook={handleRenameBook}
       onDeleteBook={handleDeleteBook}
       onUpdateUserName={handleUpdateUserName}
-      onOpenSettings={() => setShowSettings(true)}
+      onRestoreState={handleRestoreState}
+      onClearAllData={handleClearAllData}
     />
   );
 }
