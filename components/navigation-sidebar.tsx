@@ -437,7 +437,7 @@ export function NavigationSidebar({
 
                     <div className="min-w-0">
                       <p className="truncate text-sm font-bold text-foreground">
-                        Hi, {getFirstName(userName)} 👋
+                        {getFirstName(userName)}
                       </p>
                     </div>
                   </div>
