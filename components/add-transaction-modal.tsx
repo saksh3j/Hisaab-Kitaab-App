@@ -31,8 +31,12 @@ import {
   roundMoney,
   sanitizeMoneyInput,
   toDateInputValue,
+  toMinorUnits,
 } from "@/lib/store";
-import { buildEqualSplitPlan } from "@/lib/transaction-splits";
+import {
+  buildEqualSplitPlan,
+  calculateSplitAllocation,
+} from "@/lib/transaction-splits";
 import { useBackHandler } from "@/hooks/use-back-handler";
 import { useModalTransition } from "@/hooks/use-modal-transition";
 import { useSwipeToClose } from "@/hooks/use-swipe-to-close";
@@ -69,6 +73,7 @@ interface AddTransactionModalProps {
 }
 
 type SplitMode = "equal" | "custom";
+const SELF_SPLIT_ID = "__self__";
 const STEP = 50;
 const MIN_AMOUNT = 1;
 const DATE_INPUT_REGEX = /^\d{4}-\d{2}-\d{2}$/;
@@ -244,44 +249,45 @@ export function AddTransactionModal({
   useEffect(() => {
     if (!isOpen) return;
 
-    if (shouldShowSplitSection) {
-      setSplitMode((current) => (current === "custom" ? "custom" : "equal"));
-
-      setCustomSplitInputs((prev) => {
-        const suggestions = buildEqualSplitPlan(
-          selectedMembers,
-          amount,
-          shouldIncludeMe,
-        ).memberAmounts;
-        const next: Record<string, string> = {};
-        let changed = Object.keys(prev).length !== selectedMembers.length;
-
-        selectedMembers.forEach((memberId) => {
-          if (prev[memberId] !== undefined) {
-            next[memberId] = prev[memberId];
-            return;
-          }
-
-          next[memberId] = formatMoneyInput(suggestions[memberId] ?? 0);
-          changed = true;
-        });
-
-        return changed ? next : prev;
-      });
+    if (!shouldShowSplitSection) {
+      setSplitMode("equal");
+      setCustomSplitInputs((prev) =>
+        Object.keys(prev).length === 0 ? prev : {},
+      );
       return;
     }
 
-    setSplitMode("equal");
-    setCustomSplitInputs((prev) =>
-      Object.keys(prev).length === 0 ? prev : {},
-    );
+    if (splitMode !== "custom") return;
+
+    const activeIds = shouldIncludeMe
+      ? [...selectedMembers, SELF_SPLIT_ID]
+      : selectedMembers;
+
+    setCustomSplitInputs((prev) => {
+      const next: Record<string, string> = {};
+      let changed = Object.keys(prev).length !== activeIds.length;
+
+      activeIds.forEach((participantId) => {
+        if (prev[participantId] !== undefined) {
+          next[participantId] = prev[participantId];
+          return;
+        }
+
+        // Leave newly added participants empty when already customizing amounts
+        // so existing allocations remain untouched and uncorrupted.
+        next[participantId] = "";
+        changed = true;
+      });
+
+      return changed ? next : prev;
+    });
   }, [
-    amount,
     isOpen,
     selectedMembers,
     selectedMembersKey,
     shouldIncludeMe,
     shouldShowSplitSection,
+    splitMode,
   ]);
 
   const handleAmountInput = (value: string) => {
@@ -333,17 +339,24 @@ export function AddTransactionModal({
     setSplitMode("custom");
     setCustomSplitInputs((prev) => {
       const next = { ...prev };
-      const suggestions = buildEqualSplitPlan(
+      const plan = buildEqualSplitPlan(
         selectedMembers,
         amount,
         shouldIncludeMe,
-      ).memberAmounts;
+      );
 
       selectedMembers.forEach((memberId) => {
         if (next[memberId] === undefined || !next[memberId].trim()) {
-          next[memberId] = formatMoneyInput(suggestions[memberId] ?? 0);
+          next[memberId] = formatMoneyInput(plan.memberAmounts[memberId] ?? 0);
         }
       });
+
+      if (
+        shouldIncludeMe &&
+        (next[SELF_SPLIT_ID] === undefined || !next[SELF_SPLIT_ID].trim())
+      ) {
+        next[SELF_SPLIT_ID] = formatMoneyInput(plan.selfAmount);
+      }
 
       return next;
     });
@@ -374,37 +387,109 @@ export function AddTransactionModal({
     [amount, selectedMembers, shouldIncludeMe],
   );
 
-  const customSplitMap = useMemo(
+  const customSplitValues = useMemo(
+    () => ({
+      memberAmounts: selectedMembers.reduce<Record<string, number>>(
+        (acc, memberId) => {
+          acc[memberId] = parseMoneyInput(customSplitInputs[memberId] ?? "");
+          return acc;
+        },
+        {},
+      ),
+      selfAmount: shouldIncludeMe
+        ? parseMoneyInput(customSplitInputs[SELF_SPLIT_ID] ?? "")
+        : 0,
+    }),
+    [customSplitInputs, selectedMembers, shouldIncludeMe],
+  );
+
+  const activeMemberSplitMap = useMemo(
     () =>
-      selectedMembers.reduce<Record<string, number>>((acc, memberId) => {
-        acc[memberId] = parseMoneyInput(customSplitInputs[memberId] ?? "");
-        return acc;
-      }, {}),
-    [customSplitInputs, selectedMembers],
+      shouldShowSplitSection
+        ? splitMode === "custom"
+          ? customSplitValues.memberAmounts
+          : equalSplitPlan.memberAmounts
+        : selectedMembers.length === 1
+          ? { [selectedMembers[0]]: roundMoney(amount) }
+          : {},
+    [
+      amount,
+      customSplitValues.memberAmounts,
+      equalSplitPlan.memberAmounts,
+      selectedMembers,
+      shouldShowSplitSection,
+      splitMode,
+    ],
   );
 
-  const activeSplitMap = shouldShowSplitSection
-    ? splitMode === "custom"
-      ? customSplitMap
-      : equalSplitPlan.memberAmounts
-    : selectedMembers.length === 1
-      ? { [selectedMembers[0]]: roundMoney(amount) }
-      : {};
-
-  const splitTotal = roundMoney(
-    selectedMembers.reduce(
-      (sum, memberId) => sum + (activeSplitMap[memberId] ?? 0),
-      0,
-    ),
-  );
-
-  const splitDifference = roundMoney(amount - splitTotal);
   const selfSplitAmount =
     shouldIncludeMe && shouldShowSplitSection
       ? splitMode === "custom"
-        ? roundMoney(splitDifference)
+        ? customSplitValues.selfAmount
         : equalSplitPlan.selfAmount
       : 0;
+
+  const participantSplitAmounts = useMemo(() => {
+    const amounts = selectedMembers.map(
+      (memberId) => activeMemberSplitMap[memberId] ?? 0,
+    );
+    if (shouldIncludeMe && shouldShowSplitSection) {
+      amounts.push(selfSplitAmount);
+    }
+    return amounts;
+  }, [
+    activeMemberSplitMap,
+    selectedMembers,
+    selfSplitAmount,
+    shouldIncludeMe,
+    shouldShowSplitSection,
+  ]);
+
+  const splitAllocation = useMemo(
+    () => calculateSplitAllocation(amount, participantSplitAmounts),
+    [amount, participantSplitAmounts],
+  );
+
+  const currentUserDisplayLabel = currentUserName?.trim()
+    ? `${currentUserName.trim()} (You)`
+    : "You";
+
+  const splitParticipants = useMemo(() => {
+    const participants: Array<{
+      id: string;
+      name: string;
+      avatar?: AvatarData;
+      isSelf?: boolean;
+    }> = [];
+
+    selectedMembers.forEach((memberId) => {
+      const member = memberLookup.get(memberId);
+      if (member) {
+        participants.push({
+          id: member.id,
+          name: member.name,
+          avatar: member.avatar,
+        });
+      }
+    });
+
+    if (shouldIncludeMe) {
+      participants.push({
+        id: SELF_SPLIT_ID,
+        name: currentUserName || "You",
+        avatar: currentUserAvatar,
+        isSelf: true,
+      });
+    }
+
+    return participants;
+  }, [
+    currentUserAvatar,
+    currentUserName,
+    memberLookup,
+    selectedMembers,
+    shouldIncludeMe,
+  ]);
 
   const splitError = useMemo(() => {
     if (!amountStr.trim()) return "";
@@ -415,7 +500,8 @@ export function AddTransactionModal({
 
     if (splitMode === "custom") {
       const invalidMember = selectedMembers.find(
-        (memberId) => (customSplitMap[memberId] ?? 0) <= 0,
+        (memberId) =>
+          toMinorUnits(customSplitValues.memberAmounts[memberId] ?? 0) <= 0,
       );
       if (invalidMember) {
         const memberName =
@@ -423,29 +509,30 @@ export function AddTransactionModal({
         return `${memberName} ko split amount do ya unselect karo.`;
       }
 
-      if (shouldIncludeMe && selfSplitAmount < 0.01) {
-        return "Include me on hai, to apna share bhi bachaao.";
+      if (shouldIncludeMe && toMinorUnits(selfSplitAmount) <= 0) {
+        return `${currentUserDisplayLabel} ko split amount do ya unselect karo.`;
       }
     }
 
-    if (!shouldIncludeMe && Math.abs(splitDifference) >= 0.01) {
-      return splitDifference > 0
-        ? `Total amount se ${formatCurrency(splitDifference)} kam split hua hai. Sahi se split karo.`
-        : `Total amount se ${formatCurrency(Math.abs(splitDifference))} zyada split hua hai. Sahi se split karo.`;
+    if (!splitAllocation.isMatched) {
+      return splitAllocation.remaining > 0
+        ? `Total amount se ${formatCurrency(splitAllocation.remaining)} kam split hua hai. Sahi se split karo.`
+        : `Total amount se ${formatCurrency(splitAllocation.excess)} zyada split hua hai. Sahi se split karo.`;
     }
 
     return "";
   }, [
     amount,
     amountStr,
-    customSplitMap,
+    currentUserDisplayLabel,
+    customSplitValues.memberAmounts,
     memberLookup,
     selectedMembers,
-    splitDifference,
-    splitMode,
     selfSplitAmount,
     shouldIncludeMe,
     shouldShowSplitSection,
+    splitAllocation,
+    splitMode,
   ]);
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -548,7 +635,7 @@ export function AddTransactionModal({
     let splits = selectedMembers
       .map<TransactionSplit>((memberId) => ({
         memberId,
-        amount: roundMoney(activeSplitMap[memberId] ?? 0),
+        amount: roundMoney(activeMemberSplitMap[memberId] ?? 0),
       }))
       .filter((split) => split.amount > 0);
 
@@ -593,30 +680,6 @@ export function AddTransactionModal({
   };
 
   const displayError = submitError || splitError;
-  const splitSummaryItems: Array<{
-    label: string;
-    value: string;
-    highlight?: boolean;
-    wide?: boolean;
-  }> = shouldIncludeMe
-    ? [
-        { label: "Others", value: formatCurrency(splitTotal) },
-        { label: "You", value: formatCurrency(selfSplitAmount) },
-        {
-          label: "Total",
-          value: formatCurrency(amount),
-          highlight: true,
-          wide: true,
-        },
-      ]
-    : [
-        { label: "Split Total", value: formatCurrency(splitTotal) },
-        {
-          label: "Entered Total",
-          value: formatCurrency(amount),
-          highlight: true,
-        },
-      ];
 
   const handleExecuteMove = () => {
     if (isSubmittingRef.current || !pendingMovePayload) return;
@@ -1136,24 +1199,27 @@ export function AddTransactionModal({
             )}
 
             {shouldShowSplitSection && (
-              <div className="space-y-4 rounded-[1.75rem] border border-border/80 bg-muted/20 p-3 sm:p-4">
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                  <div className="min-w-0 space-y-1">
-                    <p className="text-base font-semibold">Split Amount</p>
-                    <p className="max-w-xs text-xs leading-relaxed text-muted-foreground">
+              <div className="space-y-3 rounded-2xl border border-border/80 bg-muted/20 p-3">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold sm:text-base">
+                      Split Amount
+                    </p>
+                    <p className="text-[11px] leading-snug text-muted-foreground">
                       {includeMeInSplit
                         ? "Selected members ke saath tumhara share bhi count hoga."
                         : "Auto equal split ya custom member-wise amount."}
                     </p>
                   </div>
-                  <div className="grid w-full grid-cols-2 rounded-2xl border border-border bg-background/60 p-1 text-sm sm:w-auto sm:min-w-[184px]">
+                  <div className="grid w-full grid-cols-2 rounded-xl border border-border bg-background/60 p-1 text-xs sm:w-auto sm:min-w-[168px] sm:text-sm">
                     <button
                       type="button"
                       onClick={() => {
                         setSplitMode("equal");
+                        setCustomSplitInputs({});
                         setSubmitError("");
                       }}
-                      className={`min-w-0 rounded-xl px-4 py-2 font-medium transition-colors ${
+                      className={`min-w-0 rounded-lg px-3 py-1.5 font-medium transition-colors ${
                         splitMode === "equal"
                           ? "bg-foreground text-background"
                           : "text-muted-foreground"
@@ -1164,7 +1230,7 @@ export function AddTransactionModal({
                     <button
                       type="button"
                       onClick={activateCustomSplit}
-                      className={`min-w-0 rounded-xl px-4 py-2 font-medium transition-colors ${
+                      className={`min-w-0 rounded-lg px-3 py-1.5 font-medium transition-colors ${
                         splitMode === "custom"
                           ? "bg-foreground text-background"
                           : "text-muted-foreground"
@@ -1175,95 +1241,104 @@ export function AddTransactionModal({
                   </div>
                 </div>
 
-                <div className="space-y-2">
-                  {selectedMembers.map((memberId) => {
-                    const member = memberLookup.get(memberId);
-                    if (!member) return null;
+                <div className="space-y-1.5">
+                  {splitParticipants.map((participant) => {
+                    const displayAmount =
+                      splitMode === "custom"
+                        ? (customSplitInputs[participant.id] ?? "")
+                        : formatCurrency(
+                            participant.isSelf
+                              ? equalSplitPlan.selfAmount
+                              : (equalSplitPlan.memberAmounts[participant.id] ??
+                                  0),
+                          );
 
                     return (
                       <div
-                        key={memberId}
-                        className="flex items-center justify-between gap-3 rounded-2xl bg-background px-3 py-3 sm:px-4"
+                        key={participant.id}
+                        className="flex items-center justify-between gap-2.5 rounded-xl bg-background px-3 py-2"
                       >
-                        <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                        <div className="flex min-w-0 flex-1 items-center gap-2">
                           <Avatar
-                            name={member.name}
-                            avatar={member.avatar}
+                            name={participant.name}
+                            avatar={participant.avatar}
                             size="sm"
                             className="h-7 w-7"
                           />
-                          <span className="min-w-0 truncate text-sm font-medium sm:text-base">
-                            {member.name}
+                          <span className="min-w-0 truncate text-sm font-medium">
+                            {participant.name}
                           </span>
+                          {participant.isSelf && (
+                            <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">
+                              (You)
+                            </span>
+                          )}
                         </div>
                         {splitMode === "custom" ? (
                           <div className="relative w-24 shrink-0 sm:w-28">
-                            <span className="absolute top-1/2 left-3 -translate-y-1/2 text-xs font-mono text-muted-foreground">
+                            <span className="absolute top-1/2 left-2.5 -translate-y-1/2 text-xs font-mono text-muted-foreground">
                               ₹
                             </span>
                             <input
                               type="text"
                               inputMode="decimal"
-                              value={customSplitInputs[memberId] ?? ""}
+                              aria-label={`${participant.name}${participant.isSelf ? " (You)" : ""} split amount`}
+                              value={displayAmount}
                               onChange={(e) =>
                                 handleCustomSplitChange(
-                                  memberId,
+                                  participant.id,
                                   e.target.value,
                                 )
                               }
                               placeholder="0.00"
-                              className="w-full rounded-xl border border-border bg-input py-2.5 pr-3 pl-7 text-right text-sm font-mono placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+                              className="w-full rounded-xl border border-border bg-input py-1.5 pr-2.5 pl-6 text-right text-sm font-mono placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
                             />
                           </div>
                         ) : (
-                          <span className="shrink-0 text-sm font-semibold font-mono sm:text-base">
-                            {formatCurrency(
-                              equalSplitPlan.memberAmounts[memberId] ?? 0,
-                            )}
+                          <span className="shrink-0 text-sm font-semibold font-mono">
+                            {displayAmount}
                           </span>
                         )}
                       </div>
                     );
                   })}
-
-                  {shouldIncludeMe && (
-                    <div className="flex items-center justify-between gap-3 rounded-2xl border border-dashed border-border bg-background px-3 py-3 sm:px-4">
-                      <div className="flex min-w-0 items-center gap-2.5">
-                        <Avatar
-                          name={currentUserName || "You"}
-                          avatar={currentUserAvatar}
-                          size="sm"
-                          className="h-7 w-7"
-                        />
-                        <span className="text-sm font-medium sm:text-base">
-                          You
-                        </span>
-                      </div>
-                      <span className="shrink-0 text-sm font-semibold font-mono sm:text-base">
-                        {formatCurrency(selfSplitAmount)}
-                      </span>
-                    </div>
-                  )}
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 border-t border-border pt-3 sm:grid-cols-3">
-                  {splitSummaryItems.map((item) => (
-                    <div
-                      key={item.label}
-                      className={`${"wide" in item && item.wide ? "col-span-2 sm:col-span-1" : ""} rounded-2xl border px-3 py-2.5 ${
-                        item.highlight
-                          ? "border-foreground/15 bg-foreground/5"
-                          : "border-border/70 bg-background/70"
-                      }`}
-                    >
-                      <p className="text-[10px] font-medium uppercase tracking-[0.2em] text-muted-foreground">
-                        {item.label}
-                      </p>
-                      <p className="mt-1 text-sm font-semibold font-mono sm:text-base">
-                        {item.value}
-                      </p>
+                <div className="border-t border-border/80 pt-2.5">
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-foreground/15 bg-foreground/5 px-3 py-2">
+                    <div className="min-w-0">
+                      <span className="text-[11px] font-medium uppercase tracking-[0.16em] text-muted-foreground">
+                        Total
+                      </span>
+                      {splitMode === "custom" && (
+                        <p className="text-[11px] text-muted-foreground">
+                          of {formatCurrency(amount)}
+                        </p>
+                      )}
                     </div>
-                  ))}
+                    <div className="text-right">
+                      <p className="text-sm font-semibold font-mono sm:text-base">
+                        {formatCurrency(splitAllocation.allocatedTotal)}
+                      </p>
+                      {splitMode === "custom" && (
+                        <p
+                          className={`text-[11px] font-medium ${
+                            splitAllocation.isMatched
+                              ? "text-success"
+                              : splitAllocation.remaining > 0
+                                ? "text-amber-600 dark:text-amber-400"
+                                : "text-danger"
+                          }`}
+                        >
+                          {splitAllocation.isMatched
+                            ? "Matched"
+                            : splitAllocation.remaining > 0
+                              ? `Remaining: ${formatCurrency(splitAllocation.remaining)}`
+                              : `Excess: ${formatCurrency(splitAllocation.excess)}`}
+                        </p>
+                      )}
+                    </div>
+                  </div>
                 </div>
               </div>
             )}

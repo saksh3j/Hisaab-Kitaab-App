@@ -34,9 +34,38 @@ export function buildEqualSplitPlan(
   return { memberAmounts, selfAmount };
 }
 
-export function isSplitTotalValid(totalAmount: number, splitAmounts: number[]) {
-  return (
-    toMinorUnits(roundMoney(totalAmount)) ===
-    splitAmounts.reduce((sum, amount) => sum + toMinorUnits(amount), 0)
+export type SplitAllocationSummary = {
+  allocatedTotal: number;
+  difference: number;
+  remaining: number;
+  excess: number;
+  isMatched: boolean;
+};
+
+/**
+ * Computes integer-minor-unit allocation totals and remaining/excess amounts
+ * to avoid floating-point rounding drift across split inputs.
+ */
+export function calculateSplitAllocation(
+  totalAmount: number,
+  splitAmounts: number[],
+): SplitAllocationSummary {
+  const targetMinor = toMinorUnits(roundMoney(totalAmount));
+  const allocatedMinor = splitAmounts.reduce(
+    (sum, amount) => sum + toMinorUnits(roundMoney(amount)),
+    0,
   );
+  const differenceMinor = targetMinor - allocatedMinor;
+
+  return {
+    allocatedTotal: fromMinorUnits(allocatedMinor),
+    difference: fromMinorUnits(differenceMinor),
+    remaining: differenceMinor > 0 ? fromMinorUnits(differenceMinor) : 0,
+    excess: differenceMinor < 0 ? fromMinorUnits(-differenceMinor) : 0,
+    isMatched: differenceMinor === 0,
+  };
+}
+
+export function isSplitTotalValid(totalAmount: number, splitAmounts: number[]) {
+  return calculateSplitAllocation(totalAmount, splitAmounts).isMatched;
 }

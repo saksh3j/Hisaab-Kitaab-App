@@ -398,39 +398,61 @@ export function NavigationSidebar({
             {currentView === "root" ? (
               <>
                 {/* Sidebar Header */}
-                <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-4">
 
-                  <Avatar
-                    name={userName}
-                    avatar={state.userAvatar}
-                    size="lg"
-                    className="border-2 border-border/80 shadow-sm"
-                  />
-                  <div className="flex min-w-0 items-center gap-1.5">
-                    <p className="truncate text-sm font-bold text-foreground">
-                      Hi, {userName} 👋
-                    </p>
+                {/* Sidebar Header */}
+                <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-4">
+
+                  {/* Avatar + Greeting */}
+                  <div
+                    className="flex min-w-0 items-center gap-3"
+                    onClick={(event) => event.stopPropagation()}
+                  >
+                    <div className="shrink-0 pointer-events-none">
+                      <Avatar
+                        name={userName}
+                        avatar={state.userAvatar}
+                        size="lg"
+                        className="border-2 border-border/80 shadow-sm"
+                      />
+                    </div>
+
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-bold text-foreground">
+                        Hi, {userName} 👋
+                      </p>
+                    </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onClose();
-                      onOpenProfile();
-                    }}
-                    aria-label="Edit profile"
-                    className="group bg-orange flex min-w-0 flex-1 items-center gap-3 text-left transition-opacity active:opacity-80"
-                  >
-                    <Pencil className="h-3.5 w-3.5 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onClose}
-                    aria-label="Close navigation menu"
-                    className="shrink-0 rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
+
+                  {/* Edit Profile + Close */}
+                  <div className="flex shrink-0 items-center gap-2">
+
+                    {/* Edit Profile */}
+                    <button
+                      type="button"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        onClose();
+                        onOpenProfile();
+                      }}
+                      aria-label="Edit profile"
+                      className="rounded-lg border border-emerald-500/20 bg-emerald-500/10 p-2 text-emerald-500 transition-all hover:bg-emerald-500/20 active:scale-95"
+                    >
+                      <Pencil className="h-4 w-4" />
+                    </button>
+
+                    {/* Close Sidebar */}
+                    <button
+                      type="button"
+                      onClick={onClose}
+                      aria-label="Close navigation menu"
+                      className="rounded-lg border border-red-500/20 bg-red-500/10 p-2 text-red-700 shadow-sm transition-all hover:bg-red-500/20 active:scale-95 dark:text-red-400"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+
+                  </div>
                 </div>
+
 
                 {/* Clickable Active Book Context */}
                 <div className="px-3 pt-4 pb-2">
@@ -1116,7 +1138,7 @@ export function NavigationSidebar({
                 className="flex-1 rounded-lg bg-danger py-2.5 text-sm font-semibold text-white"
               >
                 Delete
-                </button>
+              </button>
             </div>
           </div>
         </div>
