@@ -8,7 +8,6 @@ import {
   AVATAR_PRESETS,
   AvatarData,
   getDefaultAvatarForName,
-  getPresetAvatarDataUri,
   processUploadedAvatarFile,
 } from "@/lib/avatar";
 import { Avatar } from "@/components/avatar";
@@ -150,7 +149,6 @@ export function AvatarPicker({ name, value, onChange }: AvatarPickerProps) {
         {AVATAR_PRESETS.map((presetId) => {
           const isSelected =
             value?.kind !== "upload" && activePresetId === presetId;
-          const src = getPresetAvatarDataUri(presetId, activeBgColor);
 
           return (
             <button
@@ -170,12 +168,15 @@ export function AvatarPicker({ name, value, onChange }: AvatarPickerProps) {
                   : "border-border/60 hover:scale-105"
               }`}
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={src}
-                alt={presetId}
-                className="h-full w-full object-cover"
-                draggable={false}
+              <Avatar
+                name={presetId}
+                avatar={{
+                  kind: "preset",
+                  presetId,
+                  bgColor: activeBgColor,
+                }}
+                size="full"
+                className="border-0"
               />
             </button>
           );

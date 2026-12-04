@@ -25,7 +25,7 @@ import {
   AVATAR_BG_COLORS,
   AVATAR_PRESETS,
   getDefaultAvatarForName,
-  resolveAvatarSrc,
+  getNiceAvatarConfig,
 } from "../lib/avatar";
 import {
   formatStorageSize,
@@ -438,8 +438,12 @@ describe("avatars and custom categories", () => {
 
     const defaultAvatar = getDefaultAvatarForName("Aman");
     expect(defaultAvatar.kind).toBe("preset");
-    const svgUri = resolveAvatarSrc("Aman", undefined);
-    expect(svgUri.startsWith("data:image/svg+xml")).toBe(true);
+    const niceConfig = getNiceAvatarConfig(
+      defaultAvatar.presetId,
+      defaultAvatar.bgColor,
+    );
+    expect(niceConfig.bgColor).toBe(defaultAvatar.bgColor);
+    expect(["man", "woman"]).toContain(niceConfig.sex);
 
     const stateWithAvatars: AppState = {
       ...state,

@@ -1,5 +1,4 @@
-import { createAvatar } from "@dicebear/core";
-import * as avataaars from "@dicebear/avataaars";
+import { AvatarFullConfig, genConfig } from "react-nice-avatar";
 
 export type AvatarData =
   | {
@@ -48,26 +47,24 @@ export const AVATAR_PRESETS = [
   "Zoya",
 ] as const;
 
-const svgUriCache = new Map<string, string>();
+const configCache = new Map<string, Required<AvatarFullConfig>>();
 
-export function getPresetAvatarDataUri(
+export function getNiceAvatarConfig(
   presetId: string,
   bgColor: string,
-): string {
+): Required<AvatarFullConfig> {
   const key = `${presetId}:${bgColor}`;
-  const cached = svgUriCache.get(key);
+  const cached = configCache.get(key);
   if (cached) return cached;
 
-  const cleanBg = bgColor.replace("#", "");
-  const avatar = createAvatar(avataaars, {
-    seed: presetId,
-    backgroundColor: [cleanBg],
-    radius: 50,
-  });
-
-  const dataUri = avatar.toDataUri();
-  svgUriCache.set(key, dataUri);
-  return dataUri;
+  const base = genConfig(presetId);
+  const config: Required<AvatarFullConfig> = {
+    ...base,
+    bgColor,
+    isGradient: false,
+  };
+  configCache.set(key, config);
+  return config;
 }
 
 export function getDefaultAvatarForName(
@@ -82,16 +79,6 @@ export function getDefaultAvatarForName(
   const presetId = AVATAR_PRESETS[hash % AVATAR_PRESETS.length];
   const bgColor = AVATAR_BG_COLORS[hash % AVATAR_BG_COLORS.length].hex;
   return { kind: "preset", presetId, bgColor };
-}
-
-export function resolveAvatarSrc(name: string, avatar?: AvatarData): string {
-  if (avatar?.kind === "upload" && avatar.dataUrl.startsWith("data:image/")) {
-    return avatar.dataUrl;
-  }
-
-  const preset =
-    avatar?.kind === "preset" ? avatar : getDefaultAvatarForName(name);
-  return getPresetAvatarDataUri(preset.presetId, preset.bgColor);
 }
 
 const ALLOWED_AVATAR_MIME_TYPES = new Set([

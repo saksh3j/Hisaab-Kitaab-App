@@ -1,7 +1,12 @@
 "use client";
 
 import { useMemo } from "react";
-import { AvatarData, resolveAvatarSrc } from "@/lib/avatar";
+import ReactNiceAvatar from "react-nice-avatar";
+import {
+  AvatarData,
+  getDefaultAvatarForName,
+  getNiceAvatarConfig,
+} from "@/lib/avatar";
 
 const SIZE_CLASSES = {
   xs: "h-6 w-6",
@@ -9,6 +14,7 @@ const SIZE_CLASSES = {
   md: "h-10 w-10",
   lg: "h-12 w-12",
   xl: "h-20 w-20",
+  full: "h-full w-full",
 } as const;
 
 interface AvatarProps {
@@ -24,19 +30,35 @@ export function Avatar({
   size = "md",
   className = "",
 }: AvatarProps) {
-  const src = useMemo(() => resolveAvatarSrc(name, avatar), [name, avatar]);
+  const isUpload =
+    avatar?.kind === "upload" && avatar.dataUrl.startsWith("data:image/");
+
+  const niceConfig = useMemo(() => {
+    if (isUpload) return null;
+    const preset =
+      avatar?.kind === "preset" ? avatar : getDefaultAvatarForName(name);
+    return getNiceAvatarConfig(preset.presetId, preset.bgColor);
+  }, [avatar, isUpload, name]);
 
   return (
     <div
       className={`shrink-0 overflow-hidden rounded-full border border-border/60 bg-muted ${SIZE_CLASSES[size]} ${className}`}
     >
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src={src}
-        alt={name}
-        className="h-full w-full object-cover"
-        draggable={false}
-      />
+      {isUpload && avatar?.kind === "upload" ? (
+        /* eslint-disable-next-line @next/next/no-img-element */
+        <img
+          src={avatar.dataUrl}
+          alt={name}
+          className="h-full w-full object-cover"
+          draggable={false}
+        />
+      ) : niceConfig ? (
+        <ReactNiceAvatar
+          className="h-full w-full"
+          shape="circle"
+          {...niceConfig}
+        />
+      ) : null}
     </div>
   );
 }
