@@ -438,8 +438,15 @@ describe("settings storage, backup validation, and clear all data", () => {
 
 describe("avatars and custom categories", () => {
   it("resolves default and preset avatars locally and preserves them in backups", () => {
-    expect(AVATAR_PRESETS.length).toBeGreaterThanOrEqual(20);
+    expect(AVATAR_PRESETS).toHaveLength(25);
     expect(AVATAR_BG_COLORS.length).toBeGreaterThanOrEqual(5);
+
+    const uniqueSignatures = new Set(
+      AVATAR_PRESETS.map((presetId) =>
+        JSON.stringify(getNiceAvatarConfig(presetId, AVATAR_BG_COLORS[0].hex)),
+      ),
+    );
+    expect(uniqueSignatures.size).toBe(25);
 
     const defaultAvatar = getDefaultAvatarForName("Aman");
     expect(defaultAvatar.kind).toBe("preset");
