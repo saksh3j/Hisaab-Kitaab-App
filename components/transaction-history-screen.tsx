@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDownLeft,
   ArrowLeft,
@@ -249,10 +249,30 @@ export function TransactionHistoryScreen({
     setMaxAmountStr("");
   };
 
+  const scrollProgressRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const updateScrollProgress = () => {
+      const bar = scrollProgressRef.current;
+      if (!bar) return;
+      const docHeight =
+        document.documentElement.scrollHeight - window.innerHeight;
+      const progress =
+        docHeight > 0
+          ? Math.min(1, Math.max(0, window.scrollY / docHeight))
+          : 0;
+      bar.style.transform = `scaleX(${progress})`;
+    };
+
+    updateScrollProgress();
+    window.addEventListener("scroll", updateScrollProgress, { passive: true });
+    return () => window.removeEventListener("scroll", updateScrollProgress);
+  }, [filteredEntries.length]);
+
   return (
     <div className="min-h-screen bg-background flex flex-col">
       {/* Header + Search + Compact Filters */}
-      <header className="sticky top-0 z-10 border-b border-border bg-background/85 backdrop-blur-md safe-top">
+      <header className="surface-glass sticky top-0 z-10 border-b border-border/80 safe-top">
         <div className="space-y-3 px-4 pt-3.5 pb-3.5">
           <div className="flex items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-3">
@@ -260,7 +280,7 @@ export function TransactionHistoryScreen({
                 type="button"
                 onClick={onBack}
                 aria-label="Back"
-                className="rounded-xl border border-border/60 bg-card/80 p-2 text-foreground transition-colors hover:bg-muted active:scale-95"
+                className="rounded-xl border border-border/70 bg-card/85 p-2 text-foreground transition-colors hover:bg-muted active:scale-95"
               >
                 <ArrowLeft className="h-4 w-4" />
               </button>
@@ -269,7 +289,7 @@ export function TransactionHistoryScreen({
                   Transaction History
                 </h1>
                 <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
-                  <span className="truncate font-medium text-sky-600 dark:text-sky-400">
+                  <span className="truncate font-medium text-cyan">
                     {activeBook.name}
                   </span>
                   <span>·</span>
@@ -285,7 +305,7 @@ export function TransactionHistoryScreen({
               <button
                 type="button"
                 onClick={clearFilters}
-                className="shrink-0 rounded-lg border border-rose-500/25 bg-rose-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-rose-600 transition-colors hover:bg-rose-500/15 dark:text-rose-400"
+                className="shrink-0 rounded-lg border border-danger/30 bg-danger/10 px-2.5 py-1.5 text-[11px] font-semibold text-danger transition-colors hover:bg-danger/15 active:scale-95"
               >
                 Reset Filters
               </button>
@@ -294,13 +314,13 @@ export function TransactionHistoryScreen({
 
           {/* Universal Search */}
           <div className="relative group">
-            <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground transition-colors group-focus-within:text-sky-500" />
+            <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground transition-colors group-focus-within:text-primary" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search description, member, category, ₹amount..."
-              className="w-full rounded-xl border border-border/70 bg-muted/45 py-2.5 pr-9 pl-9 text-xs font-medium text-foreground placeholder:text-muted-foreground/65 transition-all focus:border-sky-500/40 focus:bg-muted focus:outline-none focus:ring-2 focus:ring-sky-500/15"
+              className="w-full rounded-xl border border-border/80 bg-muted/45 py-2.5 pr-9 pl-9 text-xs font-medium text-foreground placeholder:text-muted-foreground/65 transition-all focus:border-primary/50 focus:bg-muted focus:outline-none focus:ring-2 focus:ring-primary/20"
             />
             {search && (
               <button
@@ -330,18 +350,18 @@ export function TransactionHistoryScreen({
                     key={option.id}
                     type="button"
                     onClick={() => setTypeFilter(option.id)}
-                    className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-all active:scale-95 ${
                       active
                         ? option.id === "lena"
-                          ? "border-rose-500/35 bg-rose-500/12 text-rose-700 dark:text-rose-300"
+                          ? "border-danger/45 bg-danger/15 text-danger"
                           : option.id === "dena"
-                            ? "border-emerald-500/35 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
-                            : "border-sky-500/35 bg-sky-500/12 text-sky-700 dark:text-sky-300"
+                            ? "border-success/45 bg-success/15 text-success"
+                            : "border-primary/45 bg-primary/15 text-primary"
                         : option.id === "lena"
-                          ? "border-border/80 bg-card/80 text-rose-700/85 hover:bg-muted/60 dark:text-rose-300/85"
+                          ? "border-border/80 bg-card/85 text-danger/85 hover:bg-muted/60"
                           : option.id === "dena"
-                            ? "border-border/80 bg-card/80 text-emerald-700/85 hover:bg-muted/60 dark:text-emerald-300/85"
-                            : "border-border/80 bg-card/80 text-sky-700/85 hover:bg-muted/60 dark:text-sky-300/85"
+                            ? "border-border/80 bg-card/85 text-success/85 hover:bg-muted/60"
+                            : "border-border/80 bg-card/85 text-primary/90 hover:bg-muted/60"
                     }`}
                   >
                     {option.label}
@@ -354,10 +374,10 @@ export function TransactionHistoryScreen({
                 type="button"
                 onClick={() => setPickerMode("member")}
                 aria-label="Filter by member"
-                className={`inline-flex max-w-[170px] items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                className={`inline-flex max-w-[170px] items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition-all active:scale-95 ${
                   selectedMember
-                    ? "border-emerald-500/35 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
-                    : "border-border/80 bg-card/80 text-foreground hover:bg-muted/60"
+                    ? "border-cyan/45 bg-cyan/15 text-cyan"
+                    : "border-border/80 bg-card/85 text-foreground hover:bg-muted/60"
                 }`}
               >
                 {selectedMember ? (
@@ -368,7 +388,7 @@ export function TransactionHistoryScreen({
                     className="h-4 w-4 shrink-0 border-0"
                   />
                 ) : (
-                  <Users className="h-3.5 w-3.5 shrink-0 text-emerald-600/85 dark:text-emerald-400/85" />
+                  <Users className="h-3.5 w-3.5 shrink-0 text-cyan" />
                 )}
                 <span className="truncate">
                   {selectedMember ? selectedMember.name : "All Members"}
@@ -381,10 +401,10 @@ export function TransactionHistoryScreen({
                 type="button"
                 onClick={() => setPickerMode("category")}
                 aria-label="Filter by category"
-                className={`inline-flex max-w-[170px] items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                className={`inline-flex max-w-[170px] items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition-all active:scale-95 ${
                   selectedCategory
-                    ? "border-purple-500/35 bg-purple-500/12 text-purple-700 dark:text-purple-300"
-                    : "border-border/80 bg-card/80 text-foreground hover:bg-muted/60"
+                    ? "border-primary/45 bg-primary/15 text-primary"
+                    : "border-border/80 bg-card/85 text-foreground hover:bg-muted/60"
                 }`}
               >
                 {selectedCategory ? (
@@ -393,10 +413,10 @@ export function TransactionHistoryScreen({
                       {selectedCategory.icon}
                     </span>
                   ) : (
-                    <Tag className="h-3.5 w-3.5 shrink-0 text-purple-600/85 dark:text-purple-400/85" />
+                    <Tag className="h-3.5 w-3.5 shrink-0 text-primary" />
                   )
                 ) : (
-                  <Tag className="h-3.5 w-3.5 shrink-0 text-purple-600/85 dark:text-purple-400/85" />
+                  <Tag className="h-3.5 w-3.5 shrink-0 text-primary" />
                 )}
                 <span className="truncate">
                   {selectedCategory ? selectedCategory.label : "All Categories"}
@@ -409,13 +429,13 @@ export function TransactionHistoryScreen({
                 type="button"
                 onClick={() => setRangeFilterMode("date")}
                 aria-label="Filter by date range"
-                className={`inline-flex max-w-[190px] items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                className={`inline-flex max-w-[190px] items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition-all active:scale-95 ${
                   hasDateFilter
-                    ? "border-blue-500/35 bg-blue-500/12 text-blue-700 dark:text-blue-300"
-                    : "border-border/80 bg-card/80 text-foreground hover:bg-muted/60"
+                    ? "border-amber/45 bg-amber/15 text-amber"
+                    : "border-border/80 bg-card/85 text-foreground hover:bg-muted/60"
                 }`}
               >
-                <CalendarDays className="h-3.5 w-3.5 shrink-0 text-blue-600/85 dark:text-blue-400/85" />
+                <CalendarDays className="h-3.5 w-3.5 shrink-0 text-amber" />
                 <span className="truncate">{dateFilterLabel}</span>
               </button>
 
@@ -424,13 +444,13 @@ export function TransactionHistoryScreen({
                 type="button"
                 onClick={() => setRangeFilterMode("amount")}
                 aria-label="Filter by amount range"
-                className={`inline-flex max-w-[190px] items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                className={`inline-flex max-w-[190px] items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition-all active:scale-95 ${
                   hasAmountFilter
-                    ? "border-cyan-500/35 bg-cyan-500/12 text-cyan-700 dark:text-cyan-300"
-                    : "border-border/80 bg-card/80 text-foreground hover:bg-muted/60"
+                    ? "border-cyan/45 bg-cyan/15 text-cyan"
+                    : "border-border/80 bg-card/85 text-foreground hover:bg-muted/60"
                 }`}
               >
-                <IndianRupee className="h-3.5 w-3.5 shrink-0 text-cyan-600/85 dark:text-cyan-400/85" />
+                <IndianRupee className="h-3.5 w-3.5 shrink-0 text-cyan" />
                 <span className="truncate">{amountFilterLabel}</span>
               </button>
             </div>
@@ -446,7 +466,7 @@ export function TransactionHistoryScreen({
                   <button
                     type="button"
                     onClick={() => setSelectedMonth("all")}
-                    className="inline-flex items-center gap-1 rounded-full border border-sky-500/30 bg-sky-500/10 px-2.5 py-0.5 text-[11px] font-medium text-sky-700 dark:text-sky-300"
+                    className="inline-flex items-center gap-1 rounded-full border border-primary/35 bg-primary/12 px-2.5 py-0.5 text-[11px] font-medium text-primary"
                   >
                     <span>{formatTransactionMonth(selectedMonth)}</span>
                     <X className="h-3 w-3" />
@@ -456,7 +476,7 @@ export function TransactionHistoryScreen({
                   <button
                     type="button"
                     onClick={() => setMemberFilter("all")}
-                    className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/12 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300"
+                    className="inline-flex items-center gap-1 rounded-full border border-cyan/35 bg-cyan/12 px-2.5 py-0.5 text-[11px] font-medium text-cyan"
                   >
                     <span>{selectedMember.name}</span>
                     <X className="h-3 w-3" />
@@ -466,7 +486,7 @@ export function TransactionHistoryScreen({
                   <button
                     type="button"
                     onClick={() => setCategoryFilter("all")}
-                    className="inline-flex items-center gap-1 rounded-full border border-purple-500/35 bg-purple-500/12 px-2.5 py-0.5 text-[11px] font-medium text-purple-700 dark:text-purple-300"
+                    className="inline-flex items-center gap-1 rounded-full border border-primary/35 bg-primary/12 px-2.5 py-0.5 text-[11px] font-medium text-primary"
                   >
                     <span>
                       {selectedCategory.icon
@@ -483,7 +503,7 @@ export function TransactionHistoryScreen({
                       setFromDate("");
                       setToDate("");
                     }}
-                    className="inline-flex items-center gap-1 rounded-full border border-blue-500/30 bg-blue-500/10 px-2.5 py-0.5 text-[11px] font-medium text-blue-700 dark:text-blue-300"
+                    className="inline-flex items-center gap-1 rounded-full border border-amber/35 bg-amber/12 px-2.5 py-0.5 text-[11px] font-medium text-amber"
                   >
                     <span>{dateFilterLabel}</span>
                     <X className="h-3 w-3" />
@@ -496,7 +516,7 @@ export function TransactionHistoryScreen({
                       setMinAmountStr("");
                       setMaxAmountStr("");
                     }}
-                    className="inline-flex items-center gap-1 rounded-full border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-0.5 text-[11px] font-medium text-cyan-700 dark:text-cyan-300"
+                    className="inline-flex items-center gap-1 rounded-full border border-cyan/35 bg-cyan/12 px-2.5 py-0.5 text-[11px] font-medium text-cyan"
                   >
                     <span>{amountFilterLabel}</span>
                     <X className="h-3 w-3" />
@@ -506,6 +526,12 @@ export function TransactionHistoryScreen({
             )}
           </div>
         </div>
+        <div
+          ref={scrollProgressRef}
+          aria-hidden="true"
+          className="h-[2px] w-full origin-left bg-gradient-to-r from-primary via-cyan to-primary transition-transform duration-75"
+          style={{ transform: "scaleX(0)" }}
+        />
       </header>
 
       {/* Date-Grouped Transactions */}
@@ -545,7 +571,7 @@ export function TransactionHistoryScreen({
               <section key={group.dateKey} className="space-y-1.5">
                 <div className="flex items-center justify-between px-1">
                   <div className="flex items-center gap-2">
-                    <span className="h-1.5 w-1.5 rounded-full bg-sky-500" />
+                    <span className="h-1.5 w-1.5 rounded-full bg-primary" />
                     <h2 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                       {group.label}
                     </h2>
@@ -661,10 +687,10 @@ export function TransactionHistoryScreen({
         <button
           type="button"
           onClick={() => setShowMonthFilter(true)}
-          className="fixed right-4 z-20 inline-flex items-center gap-2 rounded-full border border-sky-500/30 bg-popover/95 px-4 py-3 text-sm font-semibold text-foreground shadow-[0_18px_40px_-24px_rgba(15,23,42,0.55)] backdrop-blur transition-colors hover:border-sky-500/50 active:scale-95"
+          className="surface-glass fixed right-4 z-20 inline-flex items-center gap-2 rounded-full border border-primary/35 px-4 py-3 text-sm font-semibold text-foreground shadow-[0_18px_40px_-24px_rgba(102,87,217,0.55)] transition-all hover:border-primary/60 active:scale-95"
           style={{ bottom: "calc(env(safe-area-inset-bottom, 0px) + 1rem)" }}
         >
-          <CalendarRange className="h-4 w-4 text-sky-500 dark:text-sky-400" />
+          <CalendarRange className="h-4 w-4 text-primary" />
           <span>
             {selectedMonth === "all"
               ? "All Months"

@@ -46,61 +46,67 @@ export const CATEGORIES: CategoryItem[] = [
     id: "cash",
     label: "Cash",
     icon: "💵",
-    color: "bg-emerald-500/15 text-emerald-400 border-emerald-500/30",
+    color:
+      "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/35",
   },
   {
     id: "food",
     label: "Food",
     icon: "🍔",
-    color: "bg-orange-500/15 text-orange-400 border-orange-500/30",
+    color:
+      "bg-orange-500/15 text-orange-700 dark:text-orange-300 border-orange-500/35",
   },
   {
     id: "travel",
     label: "Travel",
     icon: "✈️",
-    color: "bg-sky-500/15 text-sky-400 border-sky-500/30",
+    color: "bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/35",
   },
   {
     id: "train",
     label: "Train",
     icon: "🚆",
-    color: "bg-indigo-500/15 text-indigo-400 border-indigo-500/30",
+    color:
+      "bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border-indigo-500/35",
   },
   {
     id: "shopping",
     label: "Shopping",
     icon: "🛍️",
-    color: "bg-pink-500/15 text-pink-400 border-pink-500/30",
+    color: "bg-pink-500/15 text-pink-700 dark:text-pink-300 border-pink-500/35",
   },
   {
     id: "hotel",
     label: "Hotel",
     icon: "🏨",
-    color: "bg-purple-500/15 text-purple-400 border-purple-500/30",
+    color:
+      "bg-purple-500/15 text-purple-700 dark:text-purple-300 border-purple-500/35",
   },
   {
     id: "fuel",
     label: "Fuel",
     icon: "⛽",
-    color: "bg-amber-500/15 text-amber-400 border-amber-500/30",
+    color:
+      "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/35",
   },
   {
     id: "medical",
     label: "Medical",
     icon: "💊",
-    color: "bg-red-500/15 text-red-400 border-red-500/30",
+    color: "bg-red-500/15 text-red-700 dark:text-red-300 border-red-500/35",
   },
   {
     id: "recharge",
     label: "Recharge",
     icon: "📱",
-    color: "bg-teal-500/15 text-teal-400 border-teal-500/30",
+    color: "bg-teal-500/15 text-teal-700 dark:text-teal-300 border-teal-500/35",
   },
   {
     id: "other",
     label: "Other",
     icon: "📦",
-    color: "bg-neutral-500/15 text-neutral-400 border-neutral-500/30",
+    color:
+      "bg-slate-500/15 text-slate-700 dark:text-slate-300 border-slate-500/35",
   },
 ];
 
@@ -679,11 +685,11 @@ export interface TransactionEditUpdates {
 }
 
 const CUSTOM_CATEGORY_COLORS = [
-  "bg-cyan-500/15 text-cyan-500 border-cyan-500/30",
-  "bg-emerald-500/15 text-emerald-400 border-emerald-500/30",
-  "bg-amber-500/15 text-amber-400 border-amber-500/30",
-  "bg-violet-500/15 text-violet-400 border-violet-500/30",
-  "bg-rose-500/15 text-rose-400 border-rose-500/30",
+  "bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border-cyan-500/35",
+  "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/35",
+  "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/35",
+  "bg-violet-500/15 text-violet-700 dark:text-violet-300 border-violet-500/35",
+  "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/35",
 ];
 
 export function getAllCategories(

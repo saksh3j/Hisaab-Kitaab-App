@@ -189,6 +189,20 @@ export function AddTransactionModal({
   });
   const { consumeDismissedBySwipe } = swipe;
 
+  const initialOverlayStyle = useMemo<React.CSSProperties>(
+    () => ({ opacity: 0 }),
+    [],
+  );
+  const initialPanelStyle = useMemo<React.CSSProperties>(
+    () => ({
+      transform: "translate3d(0, 40px, 0)",
+      opacity: 0,
+      willChange: "transform, opacity",
+      backfaceVisibility: "hidden",
+    }),
+    [],
+  );
+
   useEffect(() => {
     if (!transition.isMounted) return;
     const previousOverflow = document.body.style.overflow;
@@ -778,8 +792,8 @@ export function AddTransactionModal({
     >
       <div
         ref={overlayRef}
-        className="absolute inset-0 bg-black/40 touch-none"
-        style={{ opacity: 0 }}
+        className="absolute inset-0 bg-black/45 touch-none"
+        style={initialOverlayStyle}
         onClick={() => {
           if (isOpen) handleClose();
         }}
@@ -789,13 +803,8 @@ export function AddTransactionModal({
         ref={panelRef}
         role="dialog"
         aria-modal="true"
-        className="relative flex max-h-[92vh] max-h-[92dvh] w-full max-w-md flex-col overflow-hidden rounded-t-2xl bg-popover shadow-2xl safe-bottom"
-        style={{
-          transform: "translate3d(0, 40px, 0)",
-          opacity: 0,
-          willChange: "transform, opacity",
-          backfaceVisibility: "hidden",
-        }}
+        className="surface-glass relative flex max-h-[92vh] max-h-[92dvh] w-full max-w-md flex-col overflow-hidden rounded-t-2xl border-t border-border/70 shadow-2xl safe-bottom"
+        style={initialPanelStyle}
       >
         <div
           className="flex shrink-0 cursor-grab justify-center pt-3 pb-1 active:cursor-grabbing touch-none"
@@ -853,8 +862,8 @@ export function AddTransactionModal({
                 }}
                 className={`rounded-xl border py-2.5 text-sm font-medium transition-colors ${
                   subType === "gave"
-                    ? "border-foreground bg-foreground text-background"
-                    : "border-border text-muted-foreground"
+                    ? "border-primary bg-primary text-primary-foreground shadow-xs"
+                    : "border-border bg-elevated/70 text-foreground/85 hover:bg-elevated"
                 }`}
               >
                 {isPayment ? "Gave" : "I Paid"}
@@ -867,8 +876,8 @@ export function AddTransactionModal({
                 }}
                 className={`rounded-xl border py-2.5 text-sm font-medium transition-colors ${
                   subType === "received"
-                    ? "border-foreground bg-foreground text-background"
-                    : "border-border text-muted-foreground"
+                    ? "border-primary bg-primary text-primary-foreground shadow-xs"
+                    : "border-border bg-elevated/70 text-foreground/85 hover:bg-elevated"
                 }`}
               >
                 {isPayment ? "Received" : "They Paid"}
@@ -1000,10 +1009,10 @@ export function AddTransactionModal({
                       setCategory(category === cat.id ? undefined : cat.id);
                       setSubmitError("");
                     }}
-                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-all ${
+                    className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs transition-all ${
                       category === cat.id
-                        ? `${cat.color} border-current`
-                        : "border-transparent bg-muted/50 text-muted-foreground hover:bg-muted"
+                        ? `${cat.color} border-current ring-1 ring-current/30 font-semibold shadow-xs`
+                        : "border-border bg-elevated/85 font-medium text-foreground/90 hover:border-primary/40 hover:bg-elevated"
                     }`}
                   >
                     {cat.icon && <span>{cat.icon}</span>}
@@ -1021,7 +1030,7 @@ export function AddTransactionModal({
                     }}
                     aria-label="Add custom category"
                     title="Add custom category"
-                    className="inline-flex items-center justify-center rounded-lg border border-dashed border-border bg-muted/40 px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground active:scale-95"
+                    className="inline-flex items-center justify-center rounded-lg border border-dashed border-border bg-elevated/80 px-2.5 py-1.5 text-xs font-medium text-foreground/80 transition-colors hover:border-primary/40 hover:bg-elevated hover:text-foreground active:scale-95"
                   >
                     <Plus className="h-3.5 w-3.5" />
                   </button>
@@ -1170,19 +1179,19 @@ export function AddTransactionModal({
                       }}
                       className={`flex w-full items-center gap-2.5 rounded-xl border px-3 py-2.5 transition-colors ${
                         includeMeInSplit
-                          ? "border-foreground/20 bg-foreground/5"
-                          : "border-border"
+                          ? "border-primary/45 bg-primary/10"
+                          : "border-border bg-card hover:bg-elevated/50"
                       }`}
                     >
                       <div
                         className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-2 transition-colors ${
                           includeMeInSplit
-                            ? "border-foreground bg-foreground"
-                            : "border-muted-foreground/30"
+                            ? "border-primary bg-primary text-primary-foreground"
+                            : "border-muted-foreground/45"
                         }`}
                       >
                         {includeMeInSplit && (
-                          <Check className="h-3 w-3 text-background" />
+                          <Check className="h-3 w-3" />
                         )}
                       </div>
                       <Avatar
@@ -1221,19 +1230,19 @@ export function AddTransactionModal({
                         onClick={() => toggleMember(member.id)}
                         className={`flex w-full items-center gap-2.5 rounded-xl border px-3 py-2.5 transition-colors ${
                           selected
-                            ? "border-foreground/20 bg-foreground/5"
-                            : "border-border"
+                            ? "border-primary/45 bg-primary/10"
+                            : "border-border bg-card hover:bg-elevated/50"
                         }`}
                       >
                         <div
                           className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-2 transition-colors ${
                             selected
-                              ? "border-foreground bg-foreground"
-                              : "border-muted-foreground/30"
+                              ? "border-primary bg-primary text-primary-foreground"
+                              : "border-muted-foreground/45"
                           }`}
                         >
                           {selected && (
-                            <Check className="h-3 w-3 text-background" />
+                            <Check className="h-3 w-3" />
                           )}
                         </div>
                         <Avatar
@@ -1254,7 +1263,7 @@ export function AddTransactionModal({
             )}
 
             {shouldShowSplitSection && (
-              <div className="space-y-3 rounded-2xl border border-border/80 bg-muted/20 p-3">
+              <div className="space-y-3 rounded-2xl border border-border bg-elevated/60 p-3">
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                   <div className="min-w-0">
                     <p className="text-sm font-semibold sm:text-base">
@@ -1266,7 +1275,7 @@ export function AddTransactionModal({
                         : "Auto equal split ya custom member-wise amount."}
                     </p>
                   </div>
-                  <div className="grid w-full grid-cols-2 rounded-xl border border-border bg-background/60 p-1 text-xs sm:w-auto sm:min-w-[168px] sm:text-sm">
+                  <div className="grid w-full grid-cols-2 rounded-xl border border-border bg-card p-1 text-xs sm:w-auto sm:min-w-[168px] sm:text-sm">
                     <button
                       type="button"
                       onClick={() => {
@@ -1276,8 +1285,8 @@ export function AddTransactionModal({
                       }}
                       className={`min-w-0 rounded-lg px-3 py-1.5 font-medium transition-colors ${
                         splitMode === "equal"
-                          ? "bg-foreground text-background"
-                          : "text-muted-foreground"
+                          ? "bg-primary text-primary-foreground"
+                          : "text-muted-foreground hover:text-foreground"
                       }`}
                     >
                       Equal
@@ -1287,8 +1296,8 @@ export function AddTransactionModal({
                       onClick={activateCustomSplit}
                       className={`min-w-0 rounded-lg px-3 py-1.5 font-medium transition-colors ${
                         splitMode === "custom"
-                          ? "bg-foreground text-background"
-                          : "text-muted-foreground"
+                          ? "bg-primary text-primary-foreground"
+                          : "text-muted-foreground hover:text-foreground"
                       }`}
                     >
                       Custom
@@ -1311,7 +1320,7 @@ export function AddTransactionModal({
                     return (
                       <div
                         key={participant.id}
-                        className="flex items-center justify-between gap-2.5 rounded-xl bg-background px-3 py-2"
+                        className="flex items-center justify-between gap-2.5 rounded-xl border border-border/80 bg-card px-3 py-2"
                       >
                         <div className="flex min-w-0 flex-1 items-center gap-2">
                           <Avatar
@@ -1360,7 +1369,7 @@ export function AddTransactionModal({
                 </div>
 
                 <div className="border-t border-border/80 pt-2.5">
-                  <div className="flex items-center justify-between gap-2 rounded-xl border border-foreground/15 bg-foreground/5 px-3 py-2">
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-primary/25 bg-primary/[0.07] px-3 py-2">
                     <div className="min-w-0">
                       <span className="text-[11px] font-medium uppercase tracking-[0.16em] text-muted-foreground">
                         Total
@@ -1381,7 +1390,7 @@ export function AddTransactionModal({
                             splitAllocation.isMatched
                               ? "text-success"
                               : splitAllocation.remaining > 0
-                                ? "text-amber-600 dark:text-amber-400"
+                                ? "text-amber"
                                 : "text-danger"
                           }`}
                         >
@@ -1479,8 +1488,8 @@ export function AddTransactionModal({
             aria-labelledby="move-transaction-confirm-title"
             className="relative w-full max-w-sm rounded-2xl border border-border bg-popover p-5 shadow-2xl"
             style={{
-              transform: `translate3d(0, ${moveConfirmTransition.isVisible ? 0 : 10}px, 0)`,
-              opacity: moveConfirmTransition.isVisible ? 1 : 0.98,
+              transform: `translate3d(0, ${moveConfirmTransition.isVisible ? 0 : 12}px, 0)`,
+              opacity: moveConfirmTransition.isVisible ? 1 : 0,
               transition:
                 "transform 180ms cubic-bezier(0.22,1,0.36,1), opacity 140ms ease",
             }}

@@ -89,8 +89,8 @@ function getDialogTransitionStyles(isVisible: boolean): {
       transition: "opacity 140ms ease",
     },
     dialog: {
-      transform: `translate3d(0, ${isVisible ? 0 : 10}px, 0)`,
-      opacity: isVisible ? 1 : 0.98,
+      transform: `translate3d(0, ${isVisible ? 0 : 12}px, 0)`,
+      opacity: isVisible ? 1 : 0,
       transition:
         "transform 180ms cubic-bezier(0.22,1,0.36,1), opacity 140ms ease",
       willChange: "transform, opacity",

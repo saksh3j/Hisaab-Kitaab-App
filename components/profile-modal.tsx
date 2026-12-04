@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { toast } from "sonner";
 import { AvatarData } from "@/lib/avatar";
@@ -28,9 +28,67 @@ export function ProfileModal({
   const [avatar, setAvatar] = useState<AvatarData | undefined>(initialAvatar);
   const [error, setError] = useState("");
 
+  const panelRef = useRef<HTMLDivElement>(null);
+  const overlayRef = useRef<HTMLDivElement>(null);
+
   useBackHandler(isOpen, onClose);
   const transition = useModalTransition(isOpen, 220);
-  const swipe = useSwipeToClose({ isOpen, onClose, resetDelay: 0 });
+  const swipe = useSwipeToClose({
+    isOpen,
+    onClose,
+    panelRef,
+    overlayRef,
+  });
+  const { consumeDismissedBySwipe } = swipe;
+
+  const initialOverlayStyle = useMemo<React.CSSProperties>(
+    () => ({ opacity: 0 }),
+    [],
+  );
+  const initialPanelStyle = useMemo<React.CSSProperties>(
+    () => ({
+      transform: "translate3d(0, 40px, 0)",
+      opacity: 0,
+      willChange: "transform, opacity",
+      backfaceVisibility: "hidden",
+    }),
+    [],
+  );
+
+  useEffect(() => {
+    if (!transition.isMounted) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [transition.isMounted]);
+
+  useEffect(() => {
+    if (!transition.isMounted) return;
+    const panel = panelRef.current;
+    const overlay = overlayRef.current;
+    if (!panel || !overlay) return;
+
+    if (transition.isVisible) {
+      overlay.style.transition = "opacity 180ms ease";
+      overlay.style.opacity = "1";
+      panel.style.transition =
+        "transform 220ms cubic-bezier(0.22,1,0.36,1), opacity 180ms ease";
+      panel.style.transform = "translate3d(0, 0, 0)";
+      panel.style.opacity = "1";
+      return;
+    }
+
+    if (consumeDismissedBySwipe()) return;
+
+    overlay.style.transition = "opacity 160ms ease";
+    overlay.style.opacity = "0";
+    panel.style.transition =
+      "transform 200ms cubic-bezier(0.22,1,0.36,1), opacity 160ms ease";
+    panel.style.transform = "translate3d(0, 40px, 0)";
+    panel.style.opacity = "0";
+  }, [consumeDismissedBySwipe, transition.isMounted, transition.isVisible]);
 
   useEffect(() => {
     if (isOpen) {
@@ -60,30 +118,29 @@ export function ProfileModal({
   };
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-end justify-center sm:items-center">
+    <div
+      className="fixed inset-0 z-[60] flex items-end justify-center sm:items-center"
+      onTouchStart={(e) => e.stopPropagation()}
+      onTouchMove={(e) => e.stopPropagation()}
+      onTouchEnd={(e) => e.stopPropagation()}
+      onTouchCancel={(e) => e.stopPropagation()}
+    >
       <div
-        className="absolute inset-0 bg-black/50 transition-opacity"
-        style={{
-          opacity: transition.isVisible ? swipe.overlayOpacity : 0,
-          transition: swipe.isDragging ? "none" : "opacity 160ms ease",
+        ref={overlayRef}
+        className="absolute inset-0 bg-black/50 touch-none"
+        style={initialOverlayStyle}
+        onClick={() => {
+          if (isOpen) onClose();
         }}
-        onClick={onClose}
       />
 
       <div
+        ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="edit-profile-title"
-        className="relative flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-t-2xl bg-popover shadow-2xl safe-bottom sm:rounded-2xl"
-        style={{
-          transform: `translate3d(0, ${swipe.dragOffset + (transition.isVisible ? 0 : 18)}px, 0)`,
-          opacity: transition.isVisible ? 1 : 0.98,
-          transition: swipe.isDragging
-            ? "none"
-            : "transform 220ms cubic-bezier(0.22,1,0.36,1), opacity 180ms ease",
-          willChange: "transform, opacity",
-          backfaceVisibility: "hidden",
-        }}
+        className="surface-glass relative flex max-h-[90vh] w-full max-w-md flex-col overflow-hidden rounded-t-2xl border border-border/70 shadow-2xl safe-bottom sm:rounded-2xl"
+        style={initialPanelStyle}
       >
         <div
           className="flex shrink-0 cursor-grab justify-center pt-3 pb-1 active:cursor-grabbing touch-none sm:hidden"

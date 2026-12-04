@@ -16,7 +16,7 @@ export function MemberCard({ member, onClick }: MemberCardProps) {
   return (
     <button
       onClick={onClick}
-      className="w-full p-4 bg-card border border-border rounded-xl flex items-center gap-3 active:bg-secondary transition-colors"
+      className="w-full p-4 bg-card border border-border rounded-xl flex items-center gap-3 hover:border-primary/35 active:bg-secondary active:scale-[0.995] transition-all"
     >
       <Avatar name={member.name} avatar={member.avatar} size="md" />
       

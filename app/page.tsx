@@ -646,20 +646,22 @@ export default function App() {
   // ── Loading ───────────────────────────────────────────────
   if (!isLoaded) {
     return (
-      <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-gradient-to-br from-stone-50 via-amber-50 to-sky-100 px-6 text-center">
-        <div className="absolute inset-x-0 top-[-12%] mx-auto h-56 w-56 rounded-full bg-amber-200/45 blur-3xl" />
-        <div className="absolute right-[-10%] bottom-[-8%] h-64 w-64 rounded-full bg-sky-200/55 blur-3xl" />
+      <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-gradient-to-br from-[#F5F6FA] via-[#ECEEFB] to-[#E6F4F7] px-6 text-center dark:from-[#10131C] dark:via-[#16192C] dark:to-[#112133]">
+        <div className="absolute inset-x-0 top-[-12%] mx-auto h-56 w-56 rounded-full bg-[#8B7CFF]/20 blur-3xl" />
+        <div className="absolute right-[-10%] bottom-[-8%] h-64 w-64 rounded-full bg-[#48C7D7]/20 blur-3xl" />
 
         <div className="relative z-10">
-          <div className="mx-auto mb-5 flex h-16 w-16 animate-pulse items-center justify-center rounded-3xl bg-white/85 shadow-[0_20px_50px_-24px_rgba(15,23,42,0.35)] backdrop-blur">
-            <span className="text-sm font-black tracking-[0.32em] text-slate-900">
+          <div className="mx-auto mb-5 flex h-16 w-16 animate-pulse items-center justify-center rounded-3xl border border-primary/20 bg-card/90 shadow-[0_20px_50px_-24px_rgba(102,87,217,0.45)] backdrop-blur">
+            <span className="text-sm font-black tracking-[0.32em] text-primary">
               HK
             </span>
           </div>
-          <p className="text-base font-semibold text-slate-900">
+          <p className="text-base font-semibold text-foreground">
             Hisaab Kitaab
           </p>
-          <p className="mt-1 text-xs text-slate-600">Loading your ledger...</p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Loading your ledger...
+          </p>
         </div>
       </div>
     );

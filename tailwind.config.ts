@@ -42,10 +42,13 @@ const config = {
           DEFAULT: "hsl(var(--popover))",
           foreground: "hsl(var(--popover-foreground))",
         },
+        elevated: "hsl(var(--elevated))",
         card: {
           DEFAULT: "hsl(var(--card))",
           foreground: "hsl(var(--card-foreground))",
         },
+        cyan: "hsl(var(--cyan))",
+        amber: "hsl(var(--amber))",
         success: "hsl(var(--success))",
         danger: "hsl(var(--danger))",
         chart: {

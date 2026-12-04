@@ -4,92 +4,94 @@
 
 @layer base {
   :root {
-    --background: 36 33% 95%;
-    --foreground: 20 10% 7%;
+    --background: 228 33% 97%;
+    --foreground: 230 26% 13%;
     --card: 0 0% 100%;
-    --card-foreground: 20 10% 7%;
+    --card-foreground: 230 26% 13%;
+    --elevated: 227 33% 95%;
     --popover: 0 0% 100%;
-    --popover-foreground: 20 10% 7%;
-    --primary: 20 10% 7%;
-    --primary-foreground: 0 0% 98%;
-    --secondary: 30 12% 90%;
-    --secondary-foreground: 20 10% 7%;
-    --muted: 30 12% 90%;
-    --muted-foreground: 27 6% 45%;
-    --accent: 30 12% 90%;
-    --accent-foreground: 20 10% 7%;
-    --destructive: 0 72% 51%;
-    --destructive-foreground: 0 0% 98%;
-    --border: 30 8% 82%;
-    --input: 36 33% 95%;
-    --ring: 27 6% 62%;
-    --success: 132 74% 37%;
-    --danger: 0 72% 51%;
-    --chart-1: 27 96% 61%;
-    --chart-2: 187 85% 37%;
-    --chart-3: 221 83% 53%;
-    --chart-4: 45 93% 58%;
-    --chart-5: 343 82% 59%;
-    --sidebar: 0 0% 98%;
-    --sidebar-foreground: 20 10% 7%;
-    --sidebar-primary: 20 10% 7%;
-    --sidebar-primary-foreground: 0 0% 98%;
-    --sidebar-accent: 30 12% 90%;
-    --sidebar-accent-foreground: 20 10% 7%;
-    --sidebar-border: 30 8% 82%;
-    --sidebar-ring: 27 6% 62%;
-    --radius: 0.625rem;
-       --scrollbar-track: 30 12% 90%;
-    --scrollbar-thumb: 20 10% 18%;
-    --scrollbar-thumb-hover: 20 10% 10%;
+    --popover-foreground: 230 26% 13%;
+    --primary: 247 63% 60%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 227 33% 95%;
+    --secondary-foreground: 230 26% 13%;
+    --muted: 227 33% 95%;
+    --muted-foreground: 225 14% 43%;
+    --accent: 227 33% 94%;
+    --accent-foreground: 230 26% 13%;
+    --cyan: 191 76% 37%;
+    --amber: 36 70% 40%;
+    --destructive: 352 63% 60%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 226 30% 85%;
+    --input: 228 33% 96%;
+    --ring: 247 63% 60%;
+    --success: 152 72% 32%;
+    --danger: 352 63% 60%;
+    --chart-1: 247 63% 60%;
+    --chart-2: 191 76% 37%;
+    --chart-3: 36 70% 40%;
+    --chart-4: 152 72% 32%;
+    --chart-5: 352 63% 60%;
+    --sidebar: 228 45% 98%;
+    --sidebar-foreground: 230 26% 13%;
+    --sidebar-primary: 247 63% 60%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 227 33% 95%;
+    --sidebar-accent-foreground: 230 26% 13%;
+    --sidebar-border: 226 32% 90%;
+    --sidebar-ring: 247 63% 60%;
+    --radius: 0.75rem;
+    --scrollbar-track: 227 33% 94%;
+    --scrollbar-thumb: 236 22% 72%;
+    --scrollbar-thumb-hover: 247 45% 58%;
   }
 
   .dark {
-    --background: 20 10% 7%;
-    --foreground: 0 0% 98%;
-    --card: 0 0% 15%;
-    --card-foreground: 0 0% 98%;
-    --popover: 0 0% 12%;
-    --popover-foreground: 0 0% 98%;
-    --primary: 0 0% 98%;
-    --primary-foreground: 20 10% 7%;
-    --secondary: 0 0% 23%;
-    --secondary-foreground: 0 0% 98%;
-    --muted: 0 0% 23%;
-    --muted-foreground: 0 0% 64%;
-    --accent: 0 0% 23%;
-    --accent-foreground: 0 0% 98%;
-    --destructive: 0 72% 51%;
-    --destructive-foreground: 0 0% 98%;
-    --border: 0 0% 25%;
-    --input: 0 0% 15%;
-    --ring: 220 9% 46%;
-    --success: 142 71% 45%;
-    --danger: 0 89% 71%;
-    --chart-1: 43 96% 56%;
-    --chart-2: 173 80% 40%;
-    --chart-3: 213 94% 68%;
-    --chart-4: 280 89% 74%;
-    --chart-5: 340 82% 60%;
-    --sidebar: 20 10% 12%;
-    --sidebar-foreground: 0 0% 98%;
-    --sidebar-primary: 0 0% 98%;
-    --sidebar-primary-foreground: 20 10% 7%;
-    --sidebar-accent: 0 0% 23%;
-    --sidebar-accent-foreground: 0 0% 98%;
-    --sidebar-border: 0 0% 25%;
-    --sidebar-ring: 220 9% 46%;
-        --scrollbar-track: 0 0% 16%;
-    --scrollbar-thumb: 0 0% 34%;
-    --scrollbar-thumb-hover: 0 0% 46%;
+    --background: 225 27% 9%;
+    --foreground: 231 47% 97%;
+    --card: 223 26% 13%;
+    --card-foreground: 231 47% 97%;
+    --elevated: 225 26% 18%;
+    --popover: 223 27% 15%;
+    --popover-foreground: 231 47% 97%;
+    --primary: 247 100% 74%;
+    --primary-foreground: 225 27% 9%;
+    --secondary: 225 26% 18%;
+    --secondary-foreground: 231 47% 97%;
+    --muted: 225 26% 18%;
+    --muted-foreground: 222 20% 70%;
+    --accent: 225 26% 18%;
+    --accent-foreground: 231 47% 97%;
+    --cyan: 187 64% 56%;
+    --amber: 36 88% 68%;
+    --destructive: 354 80% 72%;
+    --destructive-foreground: 225 27% 9%;
+    --border: 222 22% 28%;
+    --input: 223 26% 16%;
+    --ring: 247 100% 74%;
+    --success: 154 66% 48%;
+    --danger: 354 80% 72%;
+    --chart-1: 247 100% 74%;
+    --chart-2: 187 64% 56%;
+    --chart-3: 36 88% 68%;
+    --chart-4: 154 66% 48%;
+    --chart-5: 354 80% 72%;
+    --sidebar: 226 29% 12%;
+    --sidebar-foreground: 231 47% 97%;
+    --sidebar-primary: 247 100% 74%;
+    --sidebar-primary-foreground: 225 27% 9%;
+    --sidebar-accent: 225 26% 18%;
+    --sidebar-accent-foreground: 231 47% 97%;
+    --sidebar-border: 222 21% 24%;
+    --sidebar-ring: 247 100% 74%;
+    --scrollbar-track: 223 26% 13%;
+    --scrollbar-thumb: 225 24% 28%;
+    --scrollbar-thumb-hover: 247 65% 65%;
   }
 
   * {
     border-color: hsl(var(--border));
-    transition:
-      background-color 0.2s ease,
-      border-color 0.2s ease,
-      color 0.2s ease;
   }
 
   html {
@@ -210,6 +212,40 @@
     .app-scrollbar {
       scrollbar-gutter: auto;
     }
+  }
+}
+
+.surface-glass {
+  background-color: hsl(var(--popover) / 0.96);
+}
+
+@supports ((backdrop-filter: blur(16px)) or (-webkit-backdrop-filter: blur(16px))) {
+  .surface-glass {
+    background-color: hsl(var(--popover) / 0.88);
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
+  }
+}
+
+.aurora-header {
+  background-image:
+    radial-gradient(circle at 85% 15%, hsl(var(--cyan) / 0.14), transparent 55%),
+    linear-gradient(110deg, hsl(var(--card)) 0%, hsl(var(--primary) / 0.08) 55%, hsl(var(--cyan) / 0.08) 100%);
+}
+
+.aurora-balance {
+  background-image:
+    linear-gradient(125deg, hsl(var(--primary) / 0.06) 0%, hsl(var(--elevated)) 55%, hsl(var(--cyan) / 0.06) 100%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
 

@@ -67,7 +67,7 @@ export function AvatarPicker({ name, value, onChange }: AvatarPickerProps) {
           name={name || "User"}
           avatar={value ?? fallbackPreset}
           size="xl"
-          className="border-2 border-border shadow-sm"
+          className="border-2 border-foreground/20 ring-1 ring-foreground/10 shadow-sm"
         />
 
         <div className="flex items-center gap-2">
@@ -133,8 +133,8 @@ export function AvatarPicker({ name, value, onChange }: AvatarPickerProps) {
               title={color.label}
               className={`flex h-7 w-7 items-center justify-center rounded-full border transition-transform active:scale-95 ${
                 isSelected
-                  ? "scale-110 border-foreground ring-2 ring-foreground/20"
-                  : "border-black/15 dark:border-white/15"
+                  ? "scale-110 border-primary ring-2 ring-primary/35"
+                  : "border-foreground/25 dark:border-white/20"
               }`}
               style={{ backgroundColor: color.hex }}
             >
@@ -165,7 +165,7 @@ export function AvatarPicker({ name, value, onChange }: AvatarPickerProps) {
               className={`aspect-square overflow-hidden rounded-full border transition-transform active:scale-95 ${
                 isSelected
                   ? "border-primary ring-2 ring-primary ring-offset-2 ring-offset-popover"
-                  : "border-border/60 hover:scale-105"
+                  : "border-foreground/15 hover:scale-105 dark:border-white/15"
               }`}
             >
               <Avatar

@@ -113,7 +113,6 @@ export function HomePage({
   const swipe = useSwipeToClose({
     isOpen: showBooks,
     onClose: () => setShowBooks(false),
-    resetDelay: 0,
   });
 
   const handleEdgeTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
@@ -223,8 +222,8 @@ export function HomePage({
   };
 
   const booksPanelStyle: React.CSSProperties = {
-    transform: `translate3d(0, ${swipe.dragOffset + (booksTransition.isVisible ? 0 : 18)}px, 0)`,
-    opacity: booksTransition.isVisible ? 1 : 0.98,
+    transform: `translate3d(0, ${swipe.dragOffset + (booksTransition.isVisible ? 0 : 28)}px, 0)`,
+    opacity: booksTransition.isVisible ? 1 : 0,
     transition: swipe.isDragging
       ? "none"
       : "transform 220ms cubic-bezier(0.22,1,0.36,1), opacity 180ms ease",
@@ -238,8 +237,8 @@ export function HomePage({
   };
 
   const bookDeleteDialogStyle: React.CSSProperties = {
-    transform: `translate3d(0, ${bookDeleteTransition.isVisible ? 0 : 10}px, 0)`,
-    opacity: bookDeleteTransition.isVisible ? 1 : 0.98,
+    transform: `translate3d(0, ${bookDeleteTransition.isVisible ? 0 : 12}px, 0)`,
+    opacity: bookDeleteTransition.isVisible ? 1 : 0,
     transition: "transform 180ms cubic-bezier(0.22,1,0.36,1), opacity 140ms ease",
     willChange: "transform, opacity",
     backfaceVisibility: "hidden",
@@ -256,13 +255,13 @@ export function HomePage({
       {/* Header */}
       <header className="bg-background border-b border-border">
         {/* Top Branded Header Bar */}
-        <div className="safe-top border-b border-emerald-600/15 bg-gradient-to-r from-card via-emerald-50/75 to-emerald-100/45 dark:border-emerald-500/15 dark:from-[#141615] dark:via-[#111d17] dark:to-[#0c261b]">
+        <div className="safe-top aurora-header border-b border-border/80">
           <div className="flex items-center gap-3.5 px-5 py-4 sm:gap-4 sm:px-6">
             <button
               type="button"
               onClick={() => setShowSidebar(true)}
               aria-label="Open menu"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border/70 bg-background/80 text-foreground shadow-sm transition-all hover:bg-muted active:scale-95 dark:border-emerald-500/20 dark:bg-emerald-950/50"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border/80 bg-background/80 text-foreground shadow-sm transition-all hover:bg-muted active:scale-95"
             >
               <Menu className="h-4 w-4" />
             </button>
@@ -271,7 +270,7 @@ export function HomePage({
               <h1 className="truncate text-sm font-bold leading-tight tracking-tight text-foreground sm:text-base">
                 Hi, {firstName} 👋
               </h1>
-              <p className="mt-0.5 truncate text-[11px] font-medium leading-tight text-emerald-700/85 dark:text-emerald-300/80">
+              <p className="mt-0.5 truncate text-[11px] font-medium leading-tight text-primary/90 dark:text-cyan">
                 Your hisaab, sorted. ✨
               </p>
             </div>
@@ -306,7 +305,7 @@ export function HomePage({
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search members..."
-                className="w-full pl-9 pr-3 py-2 bg-muted/50 border border-transparent rounded-xl text-xs font-medium placeholder:text-muted-foreground/60 focus:outline-none focus:bg-muted focus:border-border transition-all"
+                className="w-full pl-9 pr-3 py-2 bg-card border border-border rounded-xl text-xs font-medium text-foreground shadow-xs placeholder:text-muted-foreground/80 focus:outline-none focus:border-primary/60 focus:ring-2 focus:ring-primary/15 transition-all"
               />
             </div>
             <button
@@ -314,7 +313,7 @@ export function HomePage({
               onClick={() => setShowAddMember(true)}
               aria-label="Add member"
               title="Add member"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-sky-500/20 bg-sky-500/15 text-sky-600 transition-colors hover:bg-sky-500/20 active:scale-95 dark:text-sky-400"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-primary/25 bg-primary/12 text-primary transition-colors hover:bg-primary/20 active:scale-95"
             >
               <UserPlus className="h-4 w-4" />
             </button>
@@ -323,7 +322,7 @@ export function HomePage({
       </header>
 
       {/* Summary strip - Compact */}
-      <div className="px-4 py-2 grid grid-cols-3 gap-2 border-b border-border bg-muted/20">
+      <div className="aurora-balance grid grid-cols-3 gap-2 border-b border-border px-4 py-2">
         <div className="text-center">
           <p className="text-[9px] text-muted-foreground mb-0.5 uppercase tracking-wider">
             Lena
@@ -368,7 +367,7 @@ export function HomePage({
                 <button
                   type="button"
                   onClick={() => setShowAddMember(true)}
-                  className="inline-flex items-center gap-2 rounded-xl border border-sky-500/20 bg-sky-500/15 px-4 py-2 text-sm font-semibold text-sky-600 transition-colors hover:bg-sky-500/20 active:scale-95 dark:text-sky-400"
+                  className="inline-flex items-center gap-2 rounded-xl border border-primary/25 bg-primary/12 px-4 py-2 text-sm font-semibold text-primary transition-colors hover:bg-primary/20 active:scale-95"
                 >
                   <UserPlus className="h-4 w-4" />
                   <span>Add Member</span>
@@ -411,7 +410,7 @@ export function HomePage({
             onClick={() => setShowBooks(false)}
           />
           <div
-            className="relative flex max-h-[80vh] w-full flex-col overflow-hidden rounded-t-2xl bg-popover shadow-2xl safe-bottom"
+            className="surface-glass relative flex max-h-[80vh] w-full flex-col overflow-hidden rounded-t-2xl border-t border-border shadow-2xl safe-bottom"
             style={booksPanelStyle}
           >
             {/* Drag handle pill */}
@@ -440,7 +439,7 @@ export function HomePage({
                 <div
                   key={book.id}
                   className={`flex items-center gap-3 px-3 py-2.5 rounded-xl border transition-colors ${book.id === state.activeBookId
-                    ? "bg-foreground/5 border-foreground/20"
+                    ? "border-primary/35 bg-primary/10"
                     : "border-border"
                     }`}
                 >
@@ -489,7 +488,7 @@ export function HomePage({
                           </p>
                         </div>
                         {book.id === state.activeBookId && (
-                          <span className="ml-auto text-[10px] bg-foreground text-background px-1.5 py-0.5 rounded-full">
+                          <span className="ml-auto rounded-full bg-primary px-2 py-0.5 text-[10px] font-semibold text-primary-foreground">
                             Active
                           </span>
                         )}
@@ -530,7 +529,7 @@ export function HomePage({
                 <button
                   onClick={handleAddBook}
                   disabled={!newBookName.trim()}
-                  className="px-4 py-2.5 bg-foreground text-background rounded-xl text-sm font-medium disabled:opacity-40"
+                  className="px-4 py-2.5 bg-primary text-primary-foreground rounded-xl text-sm font-medium transition-opacity disabled:opacity-40"
                 >
                   Add
                 </button>

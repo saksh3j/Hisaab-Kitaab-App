@@ -72,6 +72,20 @@ export function HistoryFilterPickerSheet({
     };
   }, [transition.isMounted]);
 
+  const initialOverlayStyle = useMemo<React.CSSProperties>(
+    () => ({ opacity: 0 }),
+    [],
+  );
+  const initialPanelStyle = useMemo<React.CSSProperties>(
+    () => ({
+      transform: "translate3d(0, 40px, 0)",
+      opacity: 0,
+      willChange: "transform, opacity",
+      backfaceVisibility: "hidden",
+    }),
+    [],
+  );
+
   useEffect(() => {
     if (!transition.isMounted) return;
     const panel = panelRef.current;
@@ -132,7 +146,7 @@ export function HistoryFilterPickerSheet({
       <div
         ref={overlayRef}
         className="absolute inset-0 bg-black/45 touch-none"
-        style={{ opacity: 0 }}
+        style={initialOverlayStyle}
         onClick={() => {
           if (isOpen) onClose();
         }}
@@ -143,13 +157,8 @@ export function HistoryFilterPickerSheet({
         role="dialog"
         aria-modal="true"
         aria-label={isMemberMode ? "Select Member" : "Select Category"}
-        className="relative flex max-h-[82vh] max-h-[82dvh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl border border-border/60 bg-popover shadow-2xl safe-bottom sm:max-w-sm sm:rounded-2xl"
-        style={{
-          transform: "translate3d(0, 40px, 0)",
-          opacity: 0,
-          willChange: "transform, opacity",
-          backfaceVisibility: "hidden",
-        }}
+        className="surface-glass relative flex max-h-[82vh] max-h-[82dvh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl border border-border/70 shadow-2xl safe-bottom sm:max-w-sm sm:rounded-2xl"
+        style={initialPanelStyle}
       >
         <div
           className="flex shrink-0 cursor-grab justify-center pt-3 pb-1 active:cursor-grabbing touch-none sm:hidden"
@@ -166,8 +175,8 @@ export function HistoryFilterPickerSheet({
             <div
               className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border ${
                 isMemberMode
-                  ? "border-emerald-500/25 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
-                  : "border-purple-500/25 bg-purple-500/15 text-purple-600 dark:text-purple-400"
+                  ? "border-cyan/25 bg-cyan/15 text-cyan"
+                  : "border-primary/25 bg-primary/15 text-primary"
               }`}
             >
               {isMemberMode ? (
@@ -236,11 +245,11 @@ export function HistoryFilterPickerSheet({
                 }}
                 className={`flex min-h-[54px] w-full items-center gap-3 rounded-2xl border px-3.5 py-2.5 text-left transition-colors ${
                   selectedMemberId === "all"
-                    ? "border-emerald-500/40 bg-emerald-500/12"
+                    ? "border-cyan/45 bg-cyan/12"
                     : "border-border bg-background hover:bg-muted/40"
                 }`}
               >
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-emerald-500/25 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-cyan/25 bg-cyan/15 text-cyan">
                   <Users className="h-4 w-4" />
                 </div>
                 <div className="min-w-0 flex-1">
@@ -252,7 +261,7 @@ export function HistoryFilterPickerSheet({
                   </p>
                 </div>
                 {selectedMemberId === "all" && (
-                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white dark:bg-emerald-500">
+                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-cyan text-white dark:text-[#10131C]">
                     <Check className="h-3 w-3" />
                   </span>
                 )}
@@ -277,7 +286,7 @@ export function HistoryFilterPickerSheet({
                       }}
                       className={`flex min-h-[54px] w-full items-center gap-3 rounded-2xl border px-3.5 py-2.5 text-left transition-colors ${
                         selected
-                          ? "border-emerald-500/40 bg-emerald-500/12"
+                          ? "border-cyan/45 bg-cyan/12"
                           : "border-border bg-background hover:bg-muted/40"
                       }`}
                     >
@@ -295,7 +304,7 @@ export function HistoryFilterPickerSheet({
                         </p>
                       </div>
                       {selected && (
-                        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white dark:bg-emerald-500">
+                        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-cyan text-white dark:text-[#10131C]">
                           <Check className="h-3 w-3" />
                         </span>
                       )}
@@ -314,11 +323,11 @@ export function HistoryFilterPickerSheet({
                 }}
                 className={`flex min-h-[54px] w-full items-center gap-3 rounded-2xl border px-3.5 py-2.5 text-left transition-colors ${
                   selectedCategoryId === "all"
-                    ? "border-purple-500/40 bg-purple-500/12"
+                    ? "border-primary/45 bg-primary/12"
                     : "border-border bg-background hover:bg-muted/40"
                 }`}
               >
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-purple-500/25 bg-purple-500/15 text-purple-600 dark:text-purple-400">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-primary/25 bg-primary/15 text-primary">
                   <Tag className="h-4 w-4" />
                 </div>
                 <div className="min-w-0 flex-1">
@@ -330,7 +339,7 @@ export function HistoryFilterPickerSheet({
                   </p>
                 </div>
                 {selectedCategoryId === "all" && (
-                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-purple-600 text-white dark:bg-purple-500">
+                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
                     <Check className="h-3 w-3" />
                   </span>
                 )}
@@ -355,7 +364,7 @@ export function HistoryFilterPickerSheet({
                       }}
                       className={`flex min-h-[54px] w-full items-center gap-3 rounded-2xl border px-3.5 py-2.5 text-left transition-colors ${
                         selected
-                          ? "border-purple-500/40 bg-purple-500/12"
+                          ? "border-primary/45 bg-primary/12"
                           : "border-border bg-background hover:bg-muted/40"
                       }`}
                     >
@@ -373,7 +382,7 @@ export function HistoryFilterPickerSheet({
                         </p>
                       </div>
                       {selected && (
-                        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-purple-600 text-white dark:bg-purple-500">
+                        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
                           <Check className="h-3 w-3" />
                         </span>
                       )}

@@ -232,6 +232,18 @@ export function NavigationSidebar({
     () => formatStorageSize(getStoredDataSizeBytes(state)),
     [state],
   );
+  const initialOverlayStyle = useMemo<React.CSSProperties>(
+    () => ({ opacity: 0 }),
+    [],
+  );
+  const initialPanelStyle = useMemo<React.CSSProperties>(
+    () => ({
+      transform: "translate3d(-100%, 0, 0)",
+      willChange: "transform",
+      backfaceVisibility: "hidden",
+    }),
+    [],
+  );
 
   useEffect(() => {
     const panel = panelRef.current;
@@ -398,7 +410,7 @@ export function NavigationSidebar({
           <div
             ref={overlayRef}
             className="absolute inset-0 bg-black/50 touch-none"
-            style={{ opacity: 0 }}
+            style={initialOverlayStyle}
             onClick={onClose}
           />
 
@@ -407,12 +419,8 @@ export function NavigationSidebar({
             role="dialog"
             aria-modal="true"
             aria-label="Navigation sidebar"
-            className="relative z-10 flex h-full w-[78vw] max-w-[300px] flex-col border-r border-border bg-popover shadow-2xl safe-top safe-bottom"
-            style={{
-              transform: "translate3d(-100%, 0, 0)",
-              willChange: "transform",
-              backfaceVisibility: "hidden",
-            }}
+            className="surface-glass relative z-10 flex h-full w-[78vw] max-w-[300px] flex-col border-r border-border shadow-2xl safe-top safe-bottom"
+            style={initialPanelStyle}
           >
             {currentView === "root" ? (
               <>
@@ -453,7 +461,7 @@ export function NavigationSidebar({
                         onOpenProfile();
                       }}
                       aria-label="Edit profile"
-                      className="rounded-lg border border-emerald-500/20 bg-emerald-500/10 p-2 text-emerald-500 transition-all hover:bg-emerald-500/20 active:scale-95"
+                      className="rounded-lg border border-primary/25 bg-primary/12 p-2 text-primary transition-all hover:bg-primary/20 active:scale-95"
                     >
                       <Pencil className="h-4 w-4" />
                     </button>
@@ -463,7 +471,7 @@ export function NavigationSidebar({
                       type="button"
                       onClick={onClose}
                       aria-label="Close navigation menu"
-                      className="rounded-lg border border-red-500/20 bg-red-500/10 p-2 text-red-700 shadow-sm transition-all hover:bg-red-500/20 active:scale-95 dark:text-red-400"
+                      className="rounded-lg border border-danger/20 bg-danger/10 p-2 text-danger shadow-sm transition-all hover:bg-danger/20 active:scale-95"
                     >
                       <X className="h-4 w-4" />
                     </button>
@@ -480,9 +488,9 @@ export function NavigationSidebar({
                       onClose();
                       onOpenBooks();
                     }}
-                    className="flex w-full items-center gap-2.5 rounded-xl border border-emerald-500/25 bg-emerald-500/5 px-3 py-2.5 text-left transition-colors hover:bg-emerald-500/10 active:scale-[0.99]"
+                    className="aurora-balance flex w-full items-center gap-2.5 rounded-xl border border-primary/25 px-3 py-2.5 text-left transition-colors hover:border-primary/40 active:scale-[0.99]"
                   >
-                    <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                    <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary">
                       <BookOpen className="h-4 w-4" />
                     </div>
                     <div className="min-w-0 flex-1">
@@ -506,9 +514,9 @@ export function NavigationSidebar({
                       onClose();
                       onOpenHistory();
                     }}
-                    className="flex w-full items-center gap-3 rounded-2xl border border-border bg-card/70 px-3.5 py-3 text-left transition-colors hover:bg-muted/50 active:bg-muted"
+                    className="flex w-full items-center gap-3 rounded-2xl border border-border bg-card/75 px-3.5 py-3 text-left transition-colors hover:bg-muted/50 active:bg-muted"
                   >
-                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-sky-500/20 bg-sky-500/15 text-sky-600 dark:text-sky-400">
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-cyan/25 bg-cyan/15 text-cyan">
                       <ReceiptIndianRupee className="h-4 w-4" />
                     </div>
                     <span className="flex-1 text-sm font-medium text-foreground">
@@ -517,19 +525,19 @@ export function NavigationSidebar({
                     <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
                   </button>
 
-                  <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card/70">
+                  <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card/75">
                     <button
                       type="button"
                       onClick={() => pushView("customization")}
                       className="flex w-full items-center gap-3 px-3.5 py-3 text-left transition-colors hover:bg-muted/50 active:bg-muted"
                     >
-                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-emerald-500/20 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-primary/25 bg-primary/15 text-primary">
                         <Palette className="h-4 w-4" />
                       </div>
                       <span className="flex-1 text-sm font-medium text-foreground">
                         Customization
                       </span>
-                      <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                      <span className="rounded-full border border-primary/25 bg-primary/12 px-2.5 py-0.5 text-[11px] font-semibold text-primary">
                         {currentThemeLabel}
                       </span>
                       <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
@@ -540,7 +548,7 @@ export function NavigationSidebar({
                       onClick={() => pushView("settings")}
                       className="flex w-full items-center gap-3 px-3.5 py-3 text-left transition-colors hover:bg-muted/50 active:bg-muted"
                     >
-                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-indigo-500/20 bg-indigo-500/15 text-indigo-600 dark:text-indigo-400">
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-amber/25 bg-amber/15 text-amber">
                         <Settings className="h-4 w-4" />
                       </div>
                       <span className="flex-1 text-sm font-medium text-foreground">
@@ -554,7 +562,7 @@ export function NavigationSidebar({
                       onClick={() => pushView("about")}
                       className="flex w-full items-center gap-3 px-3.5 py-3 text-left transition-colors hover:bg-muted/50 active:bg-muted"
                     >
-                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-amber-500/20 bg-amber-500/15 text-amber-600 dark:text-amber-400">
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-cyan/25 bg-cyan/12 text-cyan">
                         <Info className="h-4 w-4" />
                       </div>
                       <span className="flex-1 text-sm font-medium text-foreground">
@@ -606,7 +614,7 @@ export function NavigationSidebar({
                         onClick={() => pushView("theme")}
                         className="flex w-full items-center gap-3 px-3.5 py-3 text-left transition-colors hover:bg-muted/40 active:bg-muted/60"
                       >
-                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-emerald-500/20 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-primary/25 bg-primary/15 text-primary">
                           {mounted && resolvedTheme === "dark" ? (
                             <Moon className="h-4 w-4" />
                           ) : (
@@ -616,7 +624,7 @@ export function NavigationSidebar({
                         <span className="flex-1 text-sm font-medium text-foreground">
                           App Theme
                         </span>
-                        <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                        <span className="rounded-full border border-primary/25 bg-primary/12 px-2.5 py-0.5 text-[11px] font-semibold text-primary">
                           {currentThemeLabel}
                         </span>
                         <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
@@ -632,13 +640,13 @@ export function NavigationSidebar({
                         }}
                         className="flex w-full items-center gap-3 px-3.5 py-3 text-left transition-colors hover:bg-muted/40 active:bg-muted/60"
                       >
-                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-teal-500/20 bg-teal-500/15 text-teal-600 dark:text-teal-400">
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-cyan/25 bg-cyan/15 text-cyan">
                           <Tag className="h-4 w-4" />
                         </div>
                         <span className="flex-1 text-sm font-medium text-foreground">
                           Manage Categories
                         </span>
-                        <span className="rounded-full bg-teal-500/10 px-2 py-0.5 text-[11px] font-medium text-teal-700 dark:text-teal-300">
+                        <span className="rounded-full border border-cyan/25 bg-cyan/12 px-2.5 py-0.5 text-[11px] font-semibold text-cyan">
                           {categories.length}
                         </span>
                         <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
@@ -803,15 +811,15 @@ export function NavigationSidebar({
                               setTheme(option.id);
                             }}
                             className={`flex w-full items-center justify-between rounded-2xl border px-4 py-3 text-left transition-colors ${isSelected
-                              ? "border-emerald-500/40 bg-emerald-500/10"
+                              ? "border-primary/45 bg-primary/10"
                               : "border-border bg-background hover:bg-muted/40"
                               }`}
                           >
                             <div className="flex items-center gap-3">
                               <Icon
                                 className={`h-4 w-4 ${option.id === "light"
-                                  ? "text-amber-500"
-                                  : "text-indigo-500 dark:text-indigo-400"
+                                  ? "text-amber"
+                                  : "text-primary"
                                   }`}
                               />
                               <span className="text-sm font-medium text-foreground">
@@ -819,7 +827,7 @@ export function NavigationSidebar({
                               </span>
                             </div>
                             {isSelected && (
-                              <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                              <Check className="h-4 w-4 text-primary" />
                             )}
                           </button>
                         );
@@ -834,7 +842,7 @@ export function NavigationSidebar({
                         onClick={() => pushView("backup")}
                         className="flex w-full items-center gap-3 px-3.5 py-3 text-left transition-colors hover:bg-muted/40 active:bg-muted/60"
                       >
-                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-sky-500/20 bg-sky-500/15 text-sky-600 dark:text-sky-400">
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-cyan/25 bg-cyan/15 text-cyan">
                           <Download className="h-4 w-4" />
                         </div>
                         <span className="flex-1 text-sm font-medium text-foreground">
@@ -848,13 +856,13 @@ export function NavigationSidebar({
                         onClick={() => pushView("storage")}
                         className="flex w-full items-center gap-3 px-3.5 py-3 text-left transition-colors hover:bg-muted/40 active:bg-muted/60"
                       >
-                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-indigo-500/20 bg-indigo-500/15 text-indigo-600 dark:text-indigo-400">
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-primary/25 bg-primary/15 text-primary">
                           <HardDrive className="h-4 w-4" />
                         </div>
                         <span className="flex-1 text-sm font-medium text-foreground">
                           Manage Storage
                         </span>
-                        <span className="rounded-full bg-indigo-500/10 px-2 py-0.5 font-mono text-[11px] font-medium text-indigo-700 tabular-nums dark:text-indigo-300">
+                        <span className="rounded-full bg-primary/12 px-2 py-0.5 font-mono text-[11px] font-medium text-primary tabular-nums">
                           {storageSizeLabel}
                         </span>
                         <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
@@ -864,8 +872,8 @@ export function NavigationSidebar({
 
                   {currentView === "backup" && (
                     <div className="space-y-3">
-                      <div className="rounded-2xl border border-sky-500/20 bg-sky-500/5 px-3.5 py-3">
-                        <p className="text-[11px] font-medium uppercase tracking-wider text-sky-700 dark:text-sky-300">
+                      <div className="rounded-2xl border border-cyan/25 bg-cyan/8 px-3.5 py-3">
+                        <p className="text-[11px] font-medium uppercase tracking-wider text-cyan">
                           Current Ledger Snapshot
                         </p>
                         <p className="mt-1 text-xs font-medium text-foreground">
@@ -890,9 +898,9 @@ export function NavigationSidebar({
                           downloadBackup(state);
                           toast.success("Backup downloaded.");
                         }}
-                        className="flex w-full items-center gap-3 rounded-2xl border border-border bg-background px-3.5 py-3 text-left transition-colors hover:border-emerald-500/30 hover:bg-emerald-500/5 active:scale-[0.99]"
+                        className="flex w-full items-center gap-3 rounded-2xl border border-border bg-background px-3.5 py-3 text-left transition-colors hover:border-cyan/35 hover:bg-cyan/5 active:scale-[0.99]"
                       >
-                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-emerald-500/20 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-cyan/25 bg-cyan/15 text-cyan">
                           <Download className="h-4 w-4" />
                         </div>
                         <div className="min-w-0 flex-1">
@@ -909,9 +917,9 @@ export function NavigationSidebar({
                       <button
                         type="button"
                         onClick={() => fileInputRef.current?.click()}
-                        className="flex w-full items-center gap-3 rounded-2xl border border-border bg-background px-3.5 py-3 text-left transition-colors hover:border-indigo-500/30 hover:bg-indigo-500/5 active:scale-[0.99]"
+                        className="flex w-full items-center gap-3 rounded-2xl border border-border bg-background px-3.5 py-3 text-left transition-colors hover:border-primary/35 hover:bg-primary/5 active:scale-[0.99]"
                       >
-                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-indigo-500/20 bg-indigo-500/15 text-indigo-600 dark:text-indigo-400">
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-primary/25 bg-primary/15 text-primary">
                           <Upload className="h-4 w-4" />
                         </div>
                         <div className="min-w-0 flex-1">
@@ -928,16 +936,16 @@ export function NavigationSidebar({
 
                   {currentView === "storage" && (
                     <div className="space-y-4">
-                      <div className="rounded-2xl border border-indigo-500/20 bg-indigo-500/5 p-3.5">
+                      <div className="rounded-2xl border border-primary/25 bg-primary/8 p-3.5">
                         <div className="flex items-center justify-between">
-                          <span className="text-xs font-medium uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
+                          <span className="text-xs font-medium uppercase tracking-wider text-primary">
                             Local Data Used
                           </span>
-                          <span className="font-mono text-sm font-bold text-indigo-700 tabular-nums dark:text-indigo-300">
+                          <span className="font-mono text-sm font-bold text-primary tabular-nums">
                             {storageSizeLabel}
                           </span>
                         </div>
-                        <div className="mt-3 grid grid-cols-3 gap-2 border-t border-indigo-500/15 pt-3 text-center">
+                        <div className="mt-3 grid grid-cols-3 gap-2 border-t border-primary/15 pt-3 text-center">
                           <div>
                             <p className="font-mono text-sm font-bold text-foreground tabular-nums">
                               {stats.booksCount}
@@ -978,13 +986,13 @@ export function NavigationSidebar({
 
                   {currentView === "about" && (
                     <div className="space-y-3">
-                      <div className="rounded-2xl border border-amber-500/25 bg-amber-500/5 p-3.5">
+                      <div className="rounded-2xl border border-amber/25 bg-amber/8 p-3.5">
                         <div className="flex items-center justify-between gap-3">
                           <div>
                             <h3 className="text-sm font-semibold text-foreground">
                               Hisaab Kitaab
                             </h3>
-                            <span className="mt-1 inline-block rounded-full border border-amber-500/25 bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                            <span className="mt-1 inline-block rounded-full border border-amber/25 bg-amber/15 px-2 py-0.5 text-[11px] font-semibold text-amber">
                               Version {APP_VERSION}
                             </span>
                           </div>
@@ -1062,8 +1070,8 @@ export function NavigationSidebar({
             aria-labelledby="restore-backup-title"
             className="relative w-full max-w-sm rounded-2xl border border-border bg-popover p-5 shadow-2xl"
             style={{
-              transform: `translate3d(0, ${restoreConfirmTransition.isVisible ? 0 : 10}px, 0)`,
-              opacity: restoreConfirmTransition.isVisible ? 1 : 0.98,
+              transform: `translate3d(0, ${restoreConfirmTransition.isVisible ? 0 : 12}px, 0)`,
+              opacity: restoreConfirmTransition.isVisible ? 1 : 0,
               transition:
                 "transform 180ms cubic-bezier(0.22,1,0.36,1), opacity 140ms ease",
             }}
@@ -1123,65 +1131,8 @@ export function NavigationSidebar({
             aria-labelledby="delete-category-title"
             className="relative w-full max-w-sm rounded-2xl border border-border bg-popover p-5 shadow-2xl"
             style={{
-              transform: `translate3d(0, ${categoryDeleteTransition.isVisible ? 0 : 10}px, 0)`,
-              opacity: categoryDeleteTransition.isVisible ? 1 : 0.98,
-              transition:
-                "transform 180ms cubic-bezier(0.22,1,0.36,1), opacity 140ms ease",
-            }}
-          >
-            <h3 id="delete-category-title" className="mb-2 text-lg font-semibold">
-              Delete Category?
-            </h3>
-            <p className="mb-5 text-sm text-muted-foreground">
-              Remove{" "}
-              <span className="font-medium text-foreground">
-                {categoryToDelete.icon} {categoryToDelete.label}
-              </span>{" "}
-              from category selection? Existing transactions using this category
-              will remain intact.
-            </p>
-            <div className="flex gap-3">
-              <button
-                type="button"
-                onClick={() => setCategoryToDelete(null)}
-                className="flex-1 rounded-lg bg-muted py-2.5 text-sm font-medium text-foreground"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  onDeleteCategory(categoryToDelete.id);
-                  setCategoryToDelete(null);
-                }}
-                className="flex-1 rounded-lg bg-danger py-2.5 text-sm font-semibold text-white"
-              >
-                Delete
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Delete Category Confirmation Dialog */}
-      {categoryDeleteTransition.isMounted && categoryToDelete && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
-          <div
-            className="absolute inset-0 bg-black/55"
-            style={{
+              transform: `translate3d(0, ${categoryDeleteTransition.isVisible ? 0 : 12}px, 0)`,
               opacity: categoryDeleteTransition.isVisible ? 1 : 0,
-              transition: "opacity 140ms ease",
-            }}
-            onClick={() => setCategoryToDelete(null)}
-          />
-          <div
-            role="alertdialog"
-            aria-modal="true"
-            aria-labelledby="delete-category-title"
-            className="relative w-full max-w-sm rounded-2xl border border-border bg-popover p-5 shadow-2xl"
-            style={{
-              transform: `translate3d(0, ${categoryDeleteTransition.isVisible ? 0 : 10}px, 0)`,
-              opacity: categoryDeleteTransition.isVisible ? 1 : 0.98,
               transition:
                 "transform 180ms cubic-bezier(0.22,1,0.36,1), opacity 140ms ease",
             }}
@@ -1237,8 +1188,8 @@ export function NavigationSidebar({
             aria-labelledby="clear-all-data-title"
             className="relative w-full max-w-sm rounded-2xl border border-border bg-popover p-5 shadow-2xl"
             style={{
-              transform: `translate3d(0, ${clearAllConfirmTransition.isVisible ? 0 : 10}px, 0)`,
-              opacity: clearAllConfirmTransition.isVisible ? 1 : 0.98,
+              transform: `translate3d(0, ${clearAllConfirmTransition.isVisible ? 0 : 12}px, 0)`,
+              opacity: clearAllConfirmTransition.isVisible ? 1 : 0,
               transition:
                 "transform 180ms cubic-bezier(0.22,1,0.36,1), opacity 140ms ease",
             }}

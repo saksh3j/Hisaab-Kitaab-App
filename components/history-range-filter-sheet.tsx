@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CalendarDays, IndianRupee, X } from "lucide-react";
 import { parseMoneyInput, sanitizeMoneyInput } from "@/lib/store";
 import { isValidAmountRange, isValidDateRange } from "@/lib/history";
@@ -66,14 +66,28 @@ export function HistoryRangeFilterSheet({
 
     const focusTimer = window.setTimeout(() => {
       if (activeMode === "amount") {
-        minAmountInputRef.current?.focus();
+        minAmountInputRef.current?.focus({ preventScroll: true });
       } else {
-        fromDateInputRef.current?.focus();
+        fromDateInputRef.current?.focus({ preventScroll: true });
       }
-    }, 80);
+    }, 240);
 
     return () => window.clearTimeout(focusTimer);
   }, [activeMode, fromDate, isOpen, maxAmountStr, minAmountStr, toDate]);
+
+  const initialOverlayStyle = useMemo<React.CSSProperties>(
+    () => ({ opacity: 0 }),
+    [],
+  );
+  const initialPanelStyle = useMemo<React.CSSProperties>(
+    () => ({
+      transform: "translate3d(0, 40px, 0)",
+      opacity: 0,
+      willChange: "transform, opacity",
+      backfaceVisibility: "hidden",
+    }),
+    [],
+  );
 
   useEffect(() => {
     if (!transition.isMounted) return;
@@ -164,7 +178,7 @@ export function HistoryRangeFilterSheet({
       <div
         ref={overlayRef}
         className="absolute inset-0 bg-black/45 touch-none"
-        style={{ opacity: 0 }}
+        style={initialOverlayStyle}
         onClick={() => {
           if (isOpen) onClose();
         }}
@@ -175,13 +189,8 @@ export function HistoryRangeFilterSheet({
         role="dialog"
         aria-modal="true"
         aria-label={isDateMode ? "Date Range Filter" : "Amount Range Filter"}
-        className="relative flex max-h-[82vh] max-h-[82dvh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl border border-border/60 bg-popover shadow-2xl safe-bottom sm:max-w-sm sm:rounded-2xl"
-        style={{
-          transform: "translate3d(0, 40px, 0)",
-          opacity: 0,
-          willChange: "transform, opacity",
-          backfaceVisibility: "hidden",
-        }}
+        className="surface-glass relative flex max-h-[82vh] max-h-[82dvh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl border border-border/70 shadow-2xl safe-bottom sm:max-w-sm sm:rounded-2xl"
+        style={initialPanelStyle}
       >
         <div
           className="flex shrink-0 cursor-grab justify-center pt-3 pb-1 active:cursor-grabbing touch-none sm:hidden"
@@ -197,9 +206,7 @@ export function HistoryRangeFilterSheet({
           <div className="flex min-w-0 items-center gap-2.5">
             <div
               className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-border bg-muted/60 ${
-                isDateMode
-                  ? "text-blue-600 dark:text-blue-400"
-                  : "text-cyan-600 dark:text-cyan-400"
+                isDateMode ? "text-amber" : "text-cyan"
               }`}
             >
               {isDateMode ? (
@@ -237,7 +244,7 @@ export function HistoryRangeFilterSheet({
           <div className="app-scrollbar overscroll-contain flex-1 space-y-4 overflow-y-auto px-4 py-4">
             {isDateMode ? (
               <div className="space-y-3">
-                <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-blue-600/90 dark:text-blue-400/90">
+                <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-amber">
                   <CalendarDays className="h-3.5 w-3.5" />
                   <span>Date Range</span>
                 </div>
@@ -255,7 +262,7 @@ export function HistoryRangeFilterSheet({
                     value={draftFromDate}
                     max={draftToDate || undefined}
                     onChange={(e) => setDraftFromDate(e.target.value)}
-                    className="w-full rounded-xl border border-border bg-input px-3 py-2.5 text-xs font-medium text-foreground transition-colors focus:border-blue-500/60 focus:outline-none focus:ring-2 focus:ring-blue-500/15"
+                    className="w-full rounded-xl border border-border bg-input px-3 py-2.5 text-xs font-medium text-foreground transition-colors focus:border-amber/60 focus:outline-none focus:ring-2 focus:ring-amber/20"
                   />
                 </div>
 
@@ -272,7 +279,7 @@ export function HistoryRangeFilterSheet({
                     value={draftToDate}
                     min={draftFromDate || undefined}
                     onChange={(e) => setDraftToDate(e.target.value)}
-                    className="w-full rounded-xl border border-border bg-input px-3 py-2.5 text-xs font-medium text-foreground transition-colors focus:border-blue-500/60 focus:outline-none focus:ring-2 focus:ring-blue-500/15"
+                    className="w-full rounded-xl border border-border bg-input px-3 py-2.5 text-xs font-medium text-foreground transition-colors focus:border-amber/60 focus:outline-none focus:ring-2 focus:ring-amber/20"
                   />
                 </div>
 
@@ -284,7 +291,7 @@ export function HistoryRangeFilterSheet({
               </div>
             ) : (
               <div className="space-y-3">
-                <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-cyan-600/90 dark:text-cyan-400/90">
+                <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-cyan">
                   <IndianRupee className="h-3.5 w-3.5" />
                   <span>Amount Range</span>
                 </div>
@@ -296,7 +303,7 @@ export function HistoryRangeFilterSheet({
                     Minimum Amount (₹)
                   </label>
                   <div className="relative">
-                    <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-xs font-mono font-semibold text-cyan-600/90 dark:text-cyan-400/90">
+                    <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-xs font-mono font-semibold text-cyan">
                       ₹
                     </span>
                     <input
@@ -309,7 +316,7 @@ export function HistoryRangeFilterSheet({
                         setDraftMinStr(sanitizeMoneyInput(e.target.value))
                       }
                       placeholder="0"
-                      className="w-full rounded-xl border border-border bg-input py-2.5 pr-3 pl-7 text-xs font-mono font-medium text-foreground placeholder:text-muted-foreground transition-colors focus:border-cyan-500/60 focus:outline-none focus:ring-2 focus:ring-cyan-500/15"
+                      className="w-full rounded-xl border border-border bg-input py-2.5 pr-3 pl-7 text-xs font-mono font-medium text-foreground placeholder:text-muted-foreground transition-colors focus:border-cyan/60 focus:outline-none focus:ring-2 focus:ring-cyan/20"
                     />
                   </div>
                 </div>
@@ -322,7 +329,7 @@ export function HistoryRangeFilterSheet({
                     Maximum Amount (₹)
                   </label>
                   <div className="relative">
-                    <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-xs font-mono font-semibold text-cyan-600/90 dark:text-cyan-400/90">
+                    <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-xs font-mono font-semibold text-cyan">
                       ₹
                     </span>
                     <input
@@ -334,7 +341,7 @@ export function HistoryRangeFilterSheet({
                         setDraftMaxStr(sanitizeMoneyInput(e.target.value))
                       }
                       placeholder="Any"
-                      className="w-full rounded-xl border border-border bg-input py-2.5 pr-3 pl-7 text-xs font-mono font-medium text-foreground placeholder:text-muted-foreground transition-colors focus:border-cyan-500/60 focus:outline-none focus:ring-2 focus:ring-cyan-500/15"
+                      className="w-full rounded-xl border border-border bg-input py-2.5 pr-3 pl-7 text-xs font-mono font-medium text-foreground placeholder:text-muted-foreground transition-colors focus:border-cyan/60 focus:outline-none focus:ring-2 focus:ring-cyan/20"
                     />
                   </div>
                 </div>
@@ -360,7 +367,7 @@ export function HistoryRangeFilterSheet({
             <button
               type="submit"
               disabled={!isFormValid}
-              className="flex-1 rounded-xl border border-emerald-500/30 bg-emerald-600/90 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-600 active:opacity-90 disabled:opacity-40"
+              className="flex-1 rounded-xl bg-primary py-2.5 text-xs font-semibold text-primary-foreground shadow-sm shadow-primary/20 transition-all hover:opacity-90 active:scale-[0.98] disabled:opacity-40"
             >
               {isDateMode ? "Apply Date Filter" : "Apply Amount Filter"}
             </button>
