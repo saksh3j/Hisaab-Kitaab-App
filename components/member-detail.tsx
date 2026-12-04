@@ -1198,13 +1198,6 @@ export function MemberDetail({
         </button>
       )}
 
-      {/* Footer */}
-      <footer className="border-t border-border bg-card/95 py-3 text-center backdrop-blur">
-        <p className="text-[10px] font-bold uppercase tracking-[0.24em] text-foreground/85">
-          Made With ❤️ By Saksham Jain
-        </p>
-      </footer>
-
       {/* Delete Confirmation */}
       {deleteConfirmTransition.isMounted && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">

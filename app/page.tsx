@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { toast } from "sonner";
 import { HomePage } from "@/components/home-page";
 import { MemberDetail } from "@/components/member-detail";
+import { SettingsScreen } from "@/components/settings-screen";
 import { useBackHandler } from "@/hooks/use-back-handler";
 import {
   Member,
@@ -11,6 +12,7 @@ import {
   TransactionCategory,
   TransactionSplit,
   TransactionEditUpdates,
+  clearAllAppData,
   clearMemberTransactions,
   getInitialState,
   saveState,
@@ -29,12 +31,14 @@ export default function App() {
     userName: "",
   });
   const [selectedMember, setSelectedMember] = useState<Member | null>(null);
+  const [showSettings, setShowSettings] = useState(false);
   const [isLoaded, setIsLoaded] = useState(false);
   const [nameInput, setNameInput] = useState("");
   const stateRef = useRef(state);
   const hasShownStorageError = useRef(false);
 
   useBackHandler(selectedMember !== null, () => setSelectedMember(null));
+  useBackHandler(showSettings, () => setShowSettings(false));
 
   useEffect(() => {
     const initialState = getInitialState();
@@ -536,6 +540,26 @@ export default function App() {
     showUndo(`${memberName} and all transaction history deleted.`, previousState);
   }, [selectedMember, showUndo, updateState]);
 
+  const handleClearAllData = useCallback(() => {
+    const cleanState = clearAllAppData();
+    hasShownStorageError.current = false;
+    stateRef.current = cleanState;
+    setState(cleanState);
+    setSelectedMember(null);
+    setShowSettings(false);
+    setNameInput("");
+    toast.success("All application data cleared.");
+  }, []);
+
+  const handleRestoreState = useCallback(
+    (restoredState: AppState) => {
+      if (!updateState(() => restoredState)) return false;
+      setSelectedMember(null);
+      return true;
+    },
+    [updateState],
+  );
+
   // ── Loading ───────────────────────────────────────────────
   if (!isLoaded) {
     return (
@@ -554,12 +578,6 @@ export default function App() {
           </p>
           <p className="mt-1 text-xs text-slate-600">Loading your ledger...</p>
         </div>
-
-        <footer className="absolute bottom-6 z-10 rounded-full border border-border/70 bg-card/85 px-4 py-1.5 text-center backdrop-blur-sm">
-          <p className="text-[10px] font-bold uppercase tracking-[0.24em] text-foreground/85">
-            Made With ❤️ By Saksham Jain
-          </p>
-        </footer>
       </div>
     );
   }
@@ -606,17 +624,23 @@ export default function App() {
             </form>
           </div>
         </div>
-
-        <footer className="absolute bottom-8 left-1/2 z-10 -translate-x-1/2 rounded-full border border-border/70 bg-card/85 px-4 py-1.5 backdrop-blur-sm">
-          <p className="text-[10px] font-bold uppercase tracking-[0.24em] text-foreground/85">
-            Made With ❤️ By Saksham Jain
-          </p>
-        </footer>
       </div>
     );
   }
 
   const activeBook = getActiveBook(state);
+
+  // ── Settings ──────────────────────────────────────────────
+  if (showSettings) {
+    return (
+      <SettingsScreen
+        state={state}
+        onBack={() => setShowSettings(false)}
+        onRestoreState={handleRestoreState}
+        onClearAllData={handleClearAllData}
+      />
+    );
+  }
 
   // ── Member Detail ─────────────────────────────────────────
   if (selectedMember) {
@@ -658,6 +682,7 @@ export default function App() {
       onRenameBook={handleRenameBook}
       onDeleteBook={handleDeleteBook}
       onUpdateUserName={handleUpdateUserName}
+      onOpenSettings={() => setShowSettings(true)}
     />
   );
 }

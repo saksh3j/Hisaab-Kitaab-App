@@ -156,7 +156,14 @@ function isAppState(value: unknown): value is AppState {
         book &&
         typeof book.id === "string" &&
         typeof book.name === "string" &&
-        Array.isArray(book.members),
+        Array.isArray(book.members) &&
+        book.members.every(
+          (member) =>
+            member &&
+            typeof member.id === "string" &&
+            typeof member.name === "string" &&
+            Array.isArray(member.transactions),
+        ),
     )
   );
 }
@@ -242,6 +249,17 @@ export function saveState(state: AppState): SaveStateResult {
       error: name === "QuotaExceededError" ? "storage-full" : "storage-unavailable",
     };
   }
+}
+
+export function clearAllAppData(): AppState {
+  if (typeof window !== "undefined") {
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // Ignore storage errors and still return clean default state.
+    }
+  }
+  return createDefaultState();
 }
 
 export function getActiveBook(state: AppState): Book {

@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
   AppState,
+  STORAGE_KEY,
   applyDateInputValue,
   calculateBalance,
   calculateTransactionSummary,
+  clearAllAppData,
   clearMemberTransactions,
   createBackup,
   formatDate,
@@ -14,6 +16,11 @@ import {
   toDateInputValue,
   updateMemberTransaction,
 } from "../lib/store";
+import {
+  formatStorageSize,
+  getAppDataStats,
+  getStoredDataSizeBytes,
+} from "../lib/backup";
 
 const originalWindow = globalThis.window;
 const originalStorage = globalThis.localStorage;
@@ -332,5 +339,55 @@ describe("transaction editing and clear all", () => {
     expect(
       moveMemberTransaction(multiMemberState, "member-1", "member-2", "missing"),
     ).toBeNull();
+  });
+});
+
+describe("settings storage, backup validation, and clear all data", () => {
+  it("calculates app data stats and formats storage sizes", () => {
+    expect(getAppDataStats(state)).toEqual({
+      booksCount: 1,
+      membersCount: 1,
+      transactionsCount: 3,
+    });
+    expect(formatStorageSize(0)).toBe("0 B");
+    expect(formatStorageSize(512)).toBe("512 B");
+    expect(formatStorageSize(1536)).toBe("1.5 KB");
+    expect(formatStorageSize(1024 * 1024 * 2.4)).toBe("2.40 MB");
+    expect(getStoredDataSizeBytes(state)).toBeGreaterThan(100);
+  });
+
+  it("rejects backups with malformed member structures", () => {
+    const corruptBackup = JSON.stringify({
+      version: 1,
+      state: {
+        activeBookId: "b1",
+        books: [{ id: "b1", name: "Main", members: [{ id: "m1" }] }],
+      },
+    });
+    expect(parseBackup(corruptBackup)).toBeNull();
+  });
+
+  it("clears only app storage key and preserves unrelated localStorage entries", () => {
+    const store = new Map<string, string>([
+      [STORAGE_KEY, JSON.stringify(state)],
+      ["hk-theme", "dark"],
+    ]);
+
+    Object.defineProperty(globalThis, "window", { configurable: true, value: {} });
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      value: {
+        getItem: (key: string) => store.get(key) ?? null,
+        setItem: (key: string, value: string) => store.set(key, value),
+        removeItem: (key: string) => store.delete(key),
+      },
+    });
+
+    const resetState = clearAllAppData();
+    expect(store.has(STORAGE_KEY)).toBe(false);
+    expect(store.get("hk-theme")).toBe("dark");
+    expect(resetState.books).toHaveLength(1);
+    expect(resetState.books[0].members).toEqual([]);
+    expect(resetState.userName).toBeUndefined();
   });
 });

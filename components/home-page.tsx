@@ -40,6 +40,7 @@ import {
   Check,
   Sun,
     Moon,
+    Settings,
     ReceiptIndianRupee,
     CalendarRange,
   } from "lucide-react";
@@ -62,6 +63,7 @@ interface HomePageProps {
   onRenameBook: (bookId: string, name: string) => void;
   onDeleteBook: (bookId: string) => void;
   onUpdateUserName: (name: string) => void;
+  onOpenSettings: () => void;
 }
 
 export function HomePage({
@@ -76,6 +78,7 @@ export function HomePage({
   onRenameBook,
   onDeleteBook,
   onUpdateUserName,
+  onOpenSettings,
 }: HomePageProps) {
   const [search, setSearch] = useState("");
   const [showAddMember, setShowAddMember] = useState(false);
@@ -350,6 +353,13 @@ export function HomePage({
                 )}
               </button>
               <button
+                onClick={onOpenSettings}
+                className="p-2 rounded-lg border border-border hover:bg-muted transition-all active:scale-95"
+                aria-label="Open settings"
+              >
+                <Settings className="w-3.5 h-3.5 text-muted-foreground" />
+              </button>
+              <button
                 onClick={() => setShowAddMember(true)}
                 className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-bold shadow-md shadow-primary/10 active:scale-95 transition-all"
               >
@@ -620,13 +630,6 @@ export function HomePage({
           </span>
         </button>
       )}
-
-      {/* Footer */}
-      <footer className="border-t border-border bg-card/95 py-3 text-center backdrop-blur">
-        <p className="text-[10px] font-bold uppercase tracking-[0.24em] text-foreground/85">
-          Made With ❤️ By Saksham Jain
-        </p>
-      </footer>
 
       {/* ── Books Drawer ────────────────────────────────────── */}
       {booksTransition.isMounted && (
