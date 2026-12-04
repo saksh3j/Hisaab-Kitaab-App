@@ -222,7 +222,7 @@ export function TransactionHistoryScreen({
             {(
               [
                 { id: "all", label: "All" },
-                { id: "lena", label: "Lena" },
+                { id: "lena", label: "Diye The" },
                 { id: "dena", label: "Liye The" },
               ] as const
             ).map((option) => {
@@ -232,15 +232,14 @@ export function TransactionHistoryScreen({
                   key={option.id}
                   type="button"
                   onClick={() => setTypeFilter(option.id)}
-                  className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
-                    active
+                  className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${active
                       ? option.id === "lena"
                         ? "border-success/40 bg-success/15 text-success"
                         : option.id === "dena"
                           ? "border-danger/40 bg-danger/15 text-danger"
                           : "border-sky-500/40 bg-sky-500/15 text-sky-600 dark:text-sky-400"
                       : "border-border bg-card/70 text-muted-foreground hover:bg-muted"
-                  }`}
+                    }`}
                 >
                   {option.label}
                 </button>
@@ -252,11 +251,10 @@ export function TransactionHistoryScreen({
                 aria-label="Filter by member"
                 value={memberFilter}
                 onChange={(e) => setMemberFilter(e.target.value)}
-                className={`appearance-none rounded-xl border py-1.5 pr-8 pl-3 text-xs font-medium transition-colors focus:outline-none focus:ring-1 focus:ring-indigo-500/40 ${
-                  memberFilter !== "all"
+                className={`appearance-none rounded-xl border py-1.5 pr-8 pl-3 text-xs font-medium transition-colors focus:outline-none focus:ring-1 focus:ring-indigo-500/40 ${memberFilter !== "all"
                     ? "border-indigo-500/40 bg-indigo-500/15 text-indigo-700 dark:text-indigo-300"
                     : "border-border bg-card/70 text-foreground"
-                }`}
+                  }`}
               >
                 <option value="all">All Members</option>
                 {members.map((member) => (
@@ -273,11 +271,10 @@ export function TransactionHistoryScreen({
                 aria-label="Filter by category"
                 value={categoryFilter}
                 onChange={(e) => setCategoryFilter(e.target.value)}
-                className={`appearance-none rounded-xl border py-1.5 pr-8 pl-3 text-xs font-medium transition-colors focus:outline-none focus:ring-1 focus:ring-amber-500/40 ${
-                  categoryFilter !== "all"
+                className={`appearance-none rounded-xl border py-1.5 pr-8 pl-3 text-xs font-medium transition-colors focus:outline-none focus:ring-1 focus:ring-amber-500/40 ${categoryFilter !== "all"
                     ? "border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300"
                     : "border-border bg-card/70 text-foreground"
-                }`}
+                  }`}
               >
                 <option value="all">All Categories</option>
                 {availableCategoryOptions.map((cat) => (
@@ -348,22 +345,19 @@ export function TransactionHistoryScreen({
                             onSelectMember(memberObj);
                           }
                         }}
-                        className={`flex items-center gap-3 rounded-xl border px-3 py-2.5 transition-colors ${
-                          onSelectMember ? "cursor-pointer active:bg-muted/50" : ""
-                        } ${
-                          isCleared
+                        className={`flex items-center gap-3 rounded-xl border px-3 py-2.5 transition-colors ${onSelectMember ? "cursor-pointer active:bg-muted/50" : ""
+                          } ${isCleared
                             ? "border-success/20 bg-success/5"
                             : "border-border bg-card"
-                        }`}
+                          }`}
                       >
                         <div
-                          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm ${
-                            cat
+                          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm ${cat
                               ? cat.color
                               : isLena
                                 ? "bg-success/10 text-success"
                                 : "bg-danger/10 text-danger"
-                          }`}
+                            }`}
                         >
                           {cat ? (
                             cat.icon
@@ -377,11 +371,10 @@ export function TransactionHistoryScreen({
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-1.5">
                             <p
-                              className={`truncate text-sm font-medium ${
-                                isCleared
+                              className={`truncate text-sm font-medium ${isCleared
                                   ? "text-muted-foreground line-through"
                                   : "text-foreground"
-                              }`}
+                                }`}
                             >
                               {transaction.description}
                             </p>
@@ -410,13 +403,12 @@ export function TransactionHistoryScreen({
 
                         <div className="shrink-0 text-right">
                           <p
-                            className={`font-mono text-sm font-bold tabular-nums ${
-                              isCleared
+                            className={`font-mono text-sm font-bold tabular-nums ${isCleared
                                 ? "text-muted-foreground line-through"
                                 : isLena
                                   ? "text-success"
                                   : "text-danger"
-                            }`}
+                              }`}
                           >
                             {isLena ? "+" : "-"}
                             {formatCurrency(transaction.amount)}
