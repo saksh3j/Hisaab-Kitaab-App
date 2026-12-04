@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import Image from "next/image";
 import { useTheme } from "next-themes";
 import { toast } from "sonner";
 import {
+  ArrowLeft,
   BookOpen,
   Check,
   ChevronRight,
@@ -33,16 +35,15 @@ import {
 } from "@/lib/backup";
 import { useBackHandler } from "@/hooks/use-back-handler";
 import { useModalTransition } from "@/hooks/use-modal-transition";
-import { useSwipeToClose } from "@/hooks/use-swipe-to-close";
 
-type ActiveSidebarSection =
-  | "settings"
+type SidebarView =
+  | "root"
   | "customization"
   | "theme"
+  | "settings"
   | "backup"
   | "storage"
-  | "about"
-  | null;
+  | "about";
 
 interface NavigationSidebarProps {
   isOpen: boolean;
@@ -65,6 +66,36 @@ const DRAWER_MAX_WIDTH = 300;
 const CLOSE_THRESHOLD = 85;
 const CLOSE_VELOCITY = 0.45;
 
+const VIEW_META: Record<
+  Exclude<SidebarView, "root">,
+  { title: string; subtitle: string }
+> = {
+  customization: {
+    title: "Customization",
+    subtitle: "Personalize how Hisaab Kitaab looks.",
+  },
+  theme: {
+    title: "App Theme",
+    subtitle: "Choose how Hisaab Kitaab looks on this device.",
+  },
+  settings: {
+    title: "Settings",
+    subtitle: "Backup, restore and local storage management.",
+  },
+  backup: {
+    title: "Backup & Restore",
+    subtitle: "Export a backup file or restore an existing backup.",
+  },
+  storage: {
+    title: "Manage Storage",
+    subtitle: "Inspect local device usage and manage stored data.",
+  },
+  about: {
+    title: "About",
+    subtitle: "Application and developer details",
+  },
+};
+
 export function NavigationSidebar({
   isOpen,
   state,
@@ -79,8 +110,7 @@ export function NavigationSidebar({
 }: NavigationSidebarProps) {
   const { resolvedTheme, setTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
-  const [activeSection, setActiveSection] =
-    useState<ActiveSidebarSection>(null);
+  const [viewStack, setViewStack] = useState<SidebarView[]>(["root"]);
   const [restoreError, setRestoreError] = useState("");
   const [pendingRestore, setPendingRestore] = useState<{
     state: AppState;
@@ -95,7 +125,28 @@ export function NavigationSidebar({
     setMounted(true);
   }, []);
 
+  useEffect(() => {
+    if (isOpen) {
+      setViewStack(["root"]);
+      setRestoreError("");
+    }
+  }, [isOpen]);
+
+  const currentView = viewStack[viewStack.length - 1] ?? "root";
+
+  const pushView = (view: SidebarView) => {
+    setRestoreError("");
+    setViewStack((prev) => [...prev, view]);
+  };
+
+  const popView = () => {
+    setRestoreError("");
+    setViewStack((prev) => (prev.length > 1 ? prev.slice(0, -1) : prev));
+  };
+
   useBackHandler(isOpen, onClose);
+  useBackHandler(isOpen && viewStack.length >= 2, popView);
+  useBackHandler(isOpen && viewStack.length >= 3, popView);
   useBackHandler(pendingRestore !== null, () => setPendingRestore(null));
   useBackHandler(showClearAllConfirm, () => setShowClearAllConfirm(false));
 
@@ -156,17 +207,6 @@ export function NavigationSidebar({
     panel.style.transform = `translate3d(${transition.isVisible ? "0" : "-100%"}, 0, 0)`;
     overlay.style.opacity = transition.isVisible ? "1" : "0";
   }, [isEdgePreview, edgeDragOffset, transition.isVisible]);
-
-  const openSection = (section: Exclude<ActiveSidebarSection, null>) => {
-    setRestoreError("");
-    setActiveSection(section);
-    onClose();
-  };
-
-  const closeSection = () => {
-    setActiveSection(null);
-    setRestoreError("");
-  };
 
   const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
     if (!isOpen || e.touches.length !== 1) return;
@@ -278,7 +318,6 @@ export function NavigationSidebar({
     const restored = onRestoreState(pendingRestore.state, pendingRestore.theme);
     if (restored) {
       setPendingRestore(null);
-      setActiveSection(null);
       setRestoreError("");
       toast.success("Backup restored successfully.");
     }
@@ -286,8 +325,8 @@ export function NavigationSidebar({
 
   const handleConfirmClearAll = () => {
     setShowClearAllConfirm(false);
-    setActiveSection(null);
     onClearAllData();
+    onClose();
   };
 
   return (
@@ -319,408 +358,428 @@ export function NavigationSidebar({
               backfaceVisibility: "hidden",
             }}
           >
-            {/* Sidebar Header */}
-            <div className="flex items-center justify-between border-b border-border px-4 py-4">
-              <div className="flex min-w-0 items-center gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary text-xs font-black tracking-[0.22em] text-primary-foreground shadow-sm">
-                  HK
-                </div>
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-bold text-foreground">
-                    Hisaab Kitaab
-                  </p>
-                  <p className="truncate text-xs text-muted-foreground">
-                    Hi, {userName}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label="Close navigation menu"
-                className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            {/* Clickable Active Book Context */}
-            <div className="px-3 pt-4 pb-2">
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onOpenBooks();
-                }}
-                className="flex w-full items-center gap-2.5 rounded-xl border border-border/70 bg-muted/40 px-3 py-2.5 text-left transition-colors hover:bg-muted/70 active:scale-[0.99]"
-              >
-                <BookOpen className="h-4 w-4 shrink-0 text-primary" />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-xs font-semibold text-foreground">
-                    {activeBookName}
-                  </p>
-                  <p className="text-[11px] text-muted-foreground">
-                    {membersCount} member{membersCount === 1 ? "" : "s"}
-                  </p>
-                </div>
-                <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
-              </button>
-            </div>
-
-            {/* Three Main Sidebar Buttons */}
-            <nav className="flex-1 overflow-y-auto px-3 py-2">
-              <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card/70">
-                <button
-                  type="button"
-                  onClick={() => openSection("settings")}
-                  className="flex w-full items-center gap-3 px-3.5 py-3 text-left transition-colors hover:bg-muted/50 active:bg-muted"
-                >
-                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-foreground">
-                    <Settings className="h-4 w-4" />
+            {currentView === "root" ? (
+              <>
+                {/* Sidebar Header */}
+                <div className="flex items-center justify-between border-b border-border px-4 py-4">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <Image
+                      src="/icon-192.png"
+                      alt="Hisaab Kitaab"
+                      width={40}
+                      height={40}
+                      className="h-10 w-10 shrink-0 rounded-xl object-contain shadow-sm"
+                    />
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-bold text-foreground">
+                        Hisaab Kitaab
+                      </p>
+                      <p className="truncate text-xs text-muted-foreground">
+                        Hi, {userName}
+                      </p>
+                    </div>
                   </div>
-                  <span className="flex-1 text-sm font-medium text-foreground">
-                    Settings
-                  </span>
-                  <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
-                </button>
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    aria-label="Close navigation menu"
+                    className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
 
-                <button
-                  type="button"
-                  onClick={() => openSection("about")}
-                  className="flex w-full items-center gap-3 px-3.5 py-3 text-left transition-colors hover:bg-muted/50 active:bg-muted"
-                >
-                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-foreground">
-                    <Info className="h-4 w-4" />
-                  </div>
-                  <span className="flex-1 text-sm font-medium text-foreground">
-                    About
-                  </span>
-                  <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
-                </button>
+                {/* Clickable Active Book Context */}
+                <div className="px-3 pt-4 pb-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenBooks();
+                    }}
+                    className="flex w-full items-center gap-2.5 rounded-xl border border-border/70 bg-muted/40 px-3 py-2.5 text-left transition-colors hover:bg-muted/70 active:scale-[0.99]"
+                  >
+                    <BookOpen className="h-4 w-4 shrink-0 text-primary" />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-xs font-semibold text-foreground">
+                        {activeBookName}
+                      </p>
+                      <p className="text-[11px] text-muted-foreground">
+                        {membersCount} member{membersCount === 1 ? "" : "s"}
+                      </p>
+                    </div>
+                    <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+                  </button>
+                </div>
 
-                <button
-                  type="button"
-                  onClick={() => openSection("customization")}
-                  className="flex w-full items-center gap-3 px-3.5 py-3 text-left transition-colors hover:bg-muted/50 active:bg-muted"
-                >
-                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-foreground">
-                    <Palette className="h-4 w-4" />
+                {/* Three Main Sidebar Buttons: Customization, Settings, About */}
+                <nav className="app-scrollbar flex-1 overflow-y-auto px-3 py-2">
+                  <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card/70">
+                    <button
+                      type="button"
+                      onClick={() => pushView("customization")}
+                      className="flex w-full items-center gap-3 px-3.5 py-3 text-left transition-colors hover:bg-muted/50 active:bg-muted"
+                    >
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-foreground">
+                        <Palette className="h-4 w-4" />
+                      </div>
+                      <span className="flex-1 text-sm font-medium text-foreground">
+                        Customization
+                      </span>
+                      <span className="text-xs font-medium text-muted-foreground">
+                        {currentThemeLabel}
+                      </span>
+                      <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => pushView("settings")}
+                      className="flex w-full items-center gap-3 px-3.5 py-3 text-left transition-colors hover:bg-muted/50 active:bg-muted"
+                    >
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-foreground">
+                        <Settings className="h-4 w-4" />
+                      </div>
+                      <span className="flex-1 text-sm font-medium text-foreground">
+                        Settings
+                      </span>
+                      <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => pushView("about")}
+                      className="flex w-full items-center gap-3 px-3.5 py-3 text-left transition-colors hover:bg-muted/50 active:bg-muted"
+                    >
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-foreground">
+                        <Info className="h-4 w-4" />
+                      </div>
+                      <span className="flex-1 text-sm font-medium text-foreground">
+                        About
+                      </span>
+                      <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+                    </button>
                   </div>
-                  <span className="flex-1 text-sm font-medium text-foreground">
-                    Customization
-                  </span>
-                  <span className="text-xs font-medium text-muted-foreground">
-                    {currentThemeLabel}
-                  </span>
-                  <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
-                </button>
-              </div>
-            </nav>
+                </nav>
+              </>
+            ) : (
+              <>
+                {/* Nested Sidebar View Header */}
+                <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-3.5">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={popView}
+                      aria-label="Back"
+                      className="rounded-lg p-1.5 text-foreground transition-colors hover:bg-muted active:scale-95"
+                    >
+                      <ArrowLeft className="h-4 w-4" />
+                    </button>
+                    <div className="min-w-0">
+                      <h2 className="truncate text-sm font-semibold text-foreground">
+                        {VIEW_META[currentView].title}
+                      </h2>
+                      <p className="truncate text-[11px] text-muted-foreground">
+                        {VIEW_META[currentView].subtitle}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    aria-label="Close navigation menu"
+                    className="shrink-0 rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+
+                {/* Nested Sidebar View Content */}
+                <div className="app-scrollbar flex-1 overflow-y-auto px-3 py-3">
+                  {currentView === "customization" && (
+                    <div className="overflow-hidden rounded-2xl border border-border bg-background">
+                      <button
+                        type="button"
+                        onClick={() => pushView("theme")}
+                        className="flex w-full items-center gap-3 px-3.5 py-3 text-left transition-colors hover:bg-muted/40 active:bg-muted/60"
+                      >
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-foreground">
+                          {mounted && resolvedTheme === "dark" ? (
+                            <Moon className="h-4 w-4" />
+                          ) : (
+                            <Sun className="h-4 w-4" />
+                          )}
+                        </div>
+                        <span className="flex-1 text-sm font-medium text-foreground">
+                          App Theme
+                        </span>
+                        <span className="text-xs font-medium text-muted-foreground">
+                          {currentThemeLabel}
+                        </span>
+                        <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+                      </button>
+                    </div>
+                  )}
+
+                  {currentView === "theme" && (
+                    <div className="space-y-2">
+                      {(
+                        [
+                          { id: "light", label: "Light", icon: Sun },
+                          { id: "dark", label: "Dark", icon: Moon },
+                        ] as const
+                      ).map((option) => {
+                        const Icon = option.icon;
+                        const isSelected =
+                          mounted &&
+                          (resolvedTheme === option.id ||
+                            (!resolvedTheme && option.id === "light"));
+
+                        return (
+                          <button
+                            key={option.id}
+                            type="button"
+                            onClick={() => {
+                              setTheme(option.id);
+                            }}
+                            className={`flex w-full items-center justify-between rounded-2xl border px-4 py-3 text-left transition-colors ${
+                              isSelected
+                                ? "border-foreground/25 bg-foreground/5"
+                                : "border-border bg-background hover:bg-muted/40"
+                            }`}
+                          >
+                            <div className="flex items-center gap-3">
+                              <Icon className="h-4 w-4 text-muted-foreground" />
+                              <span className="text-sm font-medium text-foreground">
+                                {option.label}
+                              </span>
+                            </div>
+                            {isSelected && (
+                              <Check className="h-4 w-4 text-foreground" />
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {currentView === "settings" && (
+                    <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-background">
+                      <button
+                        type="button"
+                        onClick={() => pushView("backup")}
+                        className="flex w-full items-center gap-3 px-3.5 py-3 text-left transition-colors hover:bg-muted/40 active:bg-muted/60"
+                      >
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-foreground">
+                          <Download className="h-4 w-4" />
+                        </div>
+                        <span className="flex-1 text-sm font-medium text-foreground">
+                          Backup &amp; Restore
+                        </span>
+                        <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => pushView("storage")}
+                        className="flex w-full items-center gap-3 px-3.5 py-3 text-left transition-colors hover:bg-muted/40 active:bg-muted/60"
+                      >
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-foreground">
+                          <HardDrive className="h-4 w-4" />
+                        </div>
+                        <span className="flex-1 text-sm font-medium text-foreground">
+                          Manage Storage
+                        </span>
+                        <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                          {storageSizeLabel}
+                        </span>
+                        <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+                      </button>
+                    </div>
+                  )}
+
+                  {currentView === "backup" && (
+                    <div className="space-y-3">
+                      <div className="rounded-2xl border border-border bg-muted/30 px-3.5 py-3">
+                        <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                          Current Ledger Snapshot
+                        </p>
+                        <p className="mt-1 text-xs font-medium text-foreground">
+                          {stats.booksCount} book
+                          {stats.booksCount === 1 ? "" : "s"} ·{" "}
+                          {stats.membersCount} member
+                          {stats.membersCount === 1 ? "" : "s"} ·{" "}
+                          {stats.transactionsCount} transaction
+                          {stats.transactionsCount === 1 ? "" : "s"}
+                        </p>
+                      </div>
+
+                      {restoreError && (
+                        <div className="rounded-xl border border-danger/30 bg-danger/10 px-3 py-2.5 text-xs text-danger">
+                          {restoreError}
+                        </div>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          downloadBackup(state);
+                          toast.success("Backup downloaded.");
+                        }}
+                        className="flex w-full items-center gap-3 rounded-2xl border border-border bg-background px-3.5 py-3 text-left transition-colors hover:bg-muted/40 active:scale-[0.99]"
+                      >
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                          <Download className="h-4 w-4" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-semibold text-foreground">
+                            Create Backup
+                          </p>
+                          <p className="text-[11px] text-muted-foreground">
+                            Download all books, members, transactions &amp;
+                            theme (.json)
+                          </p>
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => fileInputRef.current?.click()}
+                        className="flex w-full items-center gap-3 rounded-2xl border border-border bg-background px-3.5 py-3 text-left transition-colors hover:bg-muted/40 active:scale-[0.99]"
+                      >
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-muted text-foreground">
+                          <Upload className="h-4 w-4" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-semibold text-foreground">
+                            Restore Backup
+                          </p>
+                          <p className="text-[11px] text-muted-foreground">
+                            Select a previously exported backup file (.json)
+                          </p>
+                        </div>
+                      </button>
+                    </div>
+                  )}
+
+                  {currentView === "storage" && (
+                    <div className="space-y-4">
+                      <div className="rounded-2xl border border-border bg-muted/30 p-3.5">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                            Local Data Used
+                          </span>
+                          <span className="font-mono text-sm font-bold text-foreground tabular-nums">
+                            {storageSizeLabel}
+                          </span>
+                        </div>
+                        <div className="mt-3 grid grid-cols-3 gap-2 border-t border-border pt-3 text-center">
+                          <div>
+                            <p className="font-mono text-sm font-bold text-foreground tabular-nums">
+                              {stats.booksCount}
+                            </p>
+                            <p className="text-[11px] text-muted-foreground">
+                              Books
+                            </p>
+                          </div>
+                          <div>
+                            <p className="font-mono text-sm font-bold text-foreground tabular-nums">
+                              {stats.membersCount}
+                            </p>
+                            <p className="text-[11px] text-muted-foreground">
+                              Members
+                            </p>
+                          </div>
+                          <div>
+                            <p className="font-mono text-sm font-bold text-foreground tabular-nums">
+                              {stats.transactionsCount}
+                            </p>
+                            <p className="text-[11px] text-muted-foreground">
+                              Txns
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => setShowClearAllConfirm(true)}
+                        className="flex w-full items-center justify-center gap-2 rounded-2xl border border-danger/30 bg-danger/10 px-4 py-3 text-sm font-semibold text-danger transition-colors hover:bg-danger/15 active:scale-[0.99]"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                        <span>Clear All Data</span>
+                      </button>
+                    </div>
+                  )}
+
+                  {currentView === "about" && (
+                    <div className="space-y-3">
+                      <div className="rounded-2xl border border-border bg-muted/25 p-3.5">
+                        <div className="flex items-center justify-between gap-3">
+                          <div>
+                            <h3 className="text-sm font-semibold text-foreground">
+                              Hisaab Kitaab
+                            </h3>
+                            <p className="text-xs text-muted-foreground">
+                              Version {APP_VERSION}
+                            </p>
+                          </div>
+                          <Image
+                            src="/icon-192.png"
+                            alt="Hisaab Kitaab"
+                            width={36}
+                            height={36}
+                            className="h-9 w-9 shrink-0 rounded-xl object-contain"
+                          />
+                        </div>
+                        <p className="mt-2.5 text-xs leading-relaxed text-muted-foreground">
+                          A personal and group expense management application
+                          for tracking money, transactions and settlements.
+                        </p>
+                      </div>
+
+                      <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-background">
+                        <div className="flex items-center justify-between px-3.5 py-2.5 text-xs">
+                          <span className="text-muted-foreground">
+                            Developer
+                          </span>
+                          <span className="font-medium text-foreground">
+                            Saksham Jain
+                          </span>
+                        </div>
+                        <div className="px-3.5 py-2.5 text-center">
+                          <p className="inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-foreground/85">
+                            <span>Made with</span>
+                            <Heart
+                              className="h-3.5 w-3.5 fill-danger text-danger"
+                              aria-hidden="true"
+                            />
+                            <span>by Saksham Jain</span>
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
 
             <div className="border-t border-border px-4 py-3">
               <p className="text-[11px] text-muted-foreground">
                 Offline-first personal ledger
               </p>
             </div>
+
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".json,application/json"
+              onChange={handleBackupFileSelected}
+              className="hidden"
+            />
           </aside>
         </div>
       )}
-
-      {/* Settings Sheet (Backup & Restore + Manage Storage) */}
-      <SidebarSheet
-        isOpen={activeSection === "settings"}
-        title="Settings"
-        subtitle="Backup, restore and local storage management."
-        onClose={closeSection}
-      >
-        <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-background">
-          <button
-            type="button"
-            onClick={() => {
-              setRestoreError("");
-              setActiveSection("backup");
-            }}
-            className="flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-muted/40 active:bg-muted/60"
-          >
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-muted text-foreground">
-              <Download className="h-4 w-4" />
-            </div>
-            <span className="flex-1 text-sm font-medium text-foreground">
-              Backup &amp; Restore
-            </span>
-            <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveSection("storage")}
-            className="flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-muted/40 active:bg-muted/60"
-          >
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-muted text-foreground">
-              <HardDrive className="h-4 w-4" />
-            </div>
-            <span className="flex-1 text-sm font-medium text-foreground">
-              Manage Storage
-            </span>
-            <span className="font-mono text-xs text-muted-foreground tabular-nums">
-              {storageSizeLabel}
-            </span>
-            <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
-          </button>
-        </div>
-      </SidebarSheet>
-
-      {/* Customization Sheet (App Theme) */}
-      <SidebarSheet
-        isOpen={activeSection === "customization"}
-        title="Customization"
-        subtitle="Personalize how Hisaab Kitaab looks."
-        onClose={closeSection}
-      >
-        <div className="overflow-hidden rounded-2xl border border-border bg-background">
-          <button
-            type="button"
-            onClick={() => setActiveSection("theme")}
-            className="flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-muted/40 active:bg-muted/60"
-          >
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-muted text-foreground">
-              {mounted && resolvedTheme === "dark" ? (
-                <Moon className="h-4 w-4" />
-              ) : (
-                <Sun className="h-4 w-4" />
-              )}
-            </div>
-            <span className="flex-1 text-sm font-medium text-foreground">
-              App Theme
-            </span>
-            <span className="text-xs font-medium text-muted-foreground">
-              {currentThemeLabel}
-            </span>
-            <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
-          </button>
-        </div>
-      </SidebarSheet>
-
-      {/* Theme Sheet */}
-      <SidebarSheet
-        isOpen={activeSection === "theme"}
-        title="App Theme"
-        subtitle="Choose how Hisaab Kitaab looks on this device."
-        onClose={closeSection}
-      >
-        <div className="space-y-2">
-          {(
-            [
-              { id: "light", label: "Light", icon: Sun },
-              { id: "dark", label: "Dark", icon: Moon },
-            ] as const
-          ).map((option) => {
-            const Icon = option.icon;
-            const isSelected =
-              mounted &&
-              (resolvedTheme === option.id ||
-                (!resolvedTheme && option.id === "light"));
-
-            return (
-              <button
-                key={option.id}
-                type="button"
-                onClick={() => {
-                  setTheme(option.id);
-                  closeSection();
-                }}
-                className={`flex w-full items-center justify-between rounded-2xl border px-4 py-3 text-left transition-colors ${
-                  isSelected
-                    ? "border-foreground/25 bg-foreground/5"
-                    : "border-border bg-background hover:bg-muted/40"
-                }`}
-              >
-                <div className="flex items-center gap-3">
-                  <Icon className="h-4 w-4 text-muted-foreground" />
-                  <span className="text-sm font-medium text-foreground">
-                    {option.label}
-                  </span>
-                </div>
-                {isSelected && <Check className="h-4 w-4 text-foreground" />}
-              </button>
-            );
-          })}
-        </div>
-      </SidebarSheet>
-
-      {/* Backup & Restore Sheet */}
-      <SidebarSheet
-        isOpen={activeSection === "backup"}
-        title="Backup & Restore"
-        subtitle="Export a backup file or restore an existing backup."
-        onClose={closeSection}
-      >
-        <div className="space-y-3">
-          <div className="rounded-2xl border border-border bg-muted/30 px-4 py-3">
-            <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-              Current Ledger Snapshot
-            </p>
-            <p className="mt-1 text-sm font-medium text-foreground">
-              {stats.booksCount} book{stats.booksCount === 1 ? "" : "s"} ·{" "}
-              {stats.membersCount} member{stats.membersCount === 1 ? "" : "s"}{" "}
-              · {stats.transactionsCount} transaction
-              {stats.transactionsCount === 1 ? "" : "s"}
-            </p>
-          </div>
-
-          {restoreError && (
-            <div className="rounded-xl border border-danger/30 bg-danger/10 px-3 py-2.5 text-xs text-danger">
-              {restoreError}
-            </div>
-          )}
-
-          <button
-            type="button"
-            onClick={() => {
-              downloadBackup(state);
-              toast.success("Backup downloaded.");
-            }}
-            className="flex w-full items-center gap-3 rounded-2xl border border-border bg-background px-4 py-3 text-left transition-colors hover:bg-muted/40 active:scale-[0.99]"
-          >
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-              <Download className="h-4 w-4" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-semibold text-foreground">
-                Create Backup
-              </p>
-              <p className="text-xs text-muted-foreground">
-                Download all books, members, transactions &amp; theme (.json)
-              </p>
-            </div>
-          </button>
-
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".json,application/json"
-            onChange={handleBackupFileSelected}
-            className="hidden"
-          />
-
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="flex w-full items-center gap-3 rounded-2xl border border-border bg-background px-4 py-3 text-left transition-colors hover:bg-muted/40 active:scale-[0.99]"
-          >
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-muted text-foreground">
-              <Upload className="h-4 w-4" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-semibold text-foreground">
-                Restore Backup
-              </p>
-              <p className="text-xs text-muted-foreground">
-                Select a previously exported backup file (.json)
-              </p>
-            </div>
-          </button>
-        </div>
-      </SidebarSheet>
-
-      {/* Manage Storage Sheet */}
-      <SidebarSheet
-        isOpen={activeSection === "storage"}
-        title="Manage Storage"
-        subtitle="Inspect local device usage and manage stored data."
-        onClose={closeSection}
-      >
-        <div className="space-y-4">
-          <div className="rounded-2xl border border-border bg-muted/30 p-4">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                Local Data Used
-              </span>
-              <span className="font-mono text-base font-bold text-foreground tabular-nums">
-                {storageSizeLabel}
-              </span>
-            </div>
-            <div className="mt-3 grid grid-cols-3 gap-2 border-t border-border pt-3 text-center">
-              <div>
-                <p className="font-mono text-sm font-bold text-foreground tabular-nums">
-                  {stats.booksCount}
-                </p>
-                <p className="text-[11px] text-muted-foreground">Books</p>
-              </div>
-              <div>
-                <p className="font-mono text-sm font-bold text-foreground tabular-nums">
-                  {stats.membersCount}
-                </p>
-                <p className="text-[11px] text-muted-foreground">Members</p>
-              </div>
-              <div>
-                <p className="font-mono text-sm font-bold text-foreground tabular-nums">
-                  {stats.transactionsCount}
-                </p>
-                <p className="text-[11px] text-muted-foreground">
-                  Transactions
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setShowClearAllConfirm(true)}
-            className="flex w-full items-center justify-center gap-2 rounded-2xl border border-danger/30 bg-danger/10 px-4 py-3 text-sm font-semibold text-danger transition-colors hover:bg-danger/15 active:scale-[0.99]"
-          >
-            <Trash2 className="h-4 w-4" />
-            <span>Clear All Data</span>
-          </button>
-        </div>
-      </SidebarSheet>
-
-      {/* About Sheet */}
-      <SidebarSheet
-        isOpen={activeSection === "about"}
-        title="About"
-        subtitle="Application and developer details"
-        onClose={closeSection}
-      >
-        <div className="space-y-4">
-          <div className="rounded-2xl border border-border bg-muted/25 p-4">
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <h3 className="text-base font-semibold text-foreground">
-                  Hisaab Kitaab
-                </h3>
-                <p className="text-xs text-muted-foreground">
-                  Version {APP_VERSION}
-                </p>
-              </div>
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary text-xs font-black tracking-[0.2em] text-primary-foreground">
-                HK
-              </div>
-            </div>
-            <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
-              A personal and group expense management application for tracking
-              money, transactions and settlements.
-            </p>
-          </div>
-
-          <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-background">
-            <div className="flex items-center justify-between px-4 py-3 text-sm">
-              <span className="text-muted-foreground">Developer</span>
-              <span className="font-medium text-foreground">Saksham Jain</span>
-            </div>
-            <div className="px-4 py-3 text-center">
-              <p className="inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-foreground/85">
-                <span>Made with</span>
-                <Heart
-                  className="h-3.5 w-3.5 fill-danger text-danger"
-                  aria-hidden="true"
-                />
-                <span>by Saksham Jain</span>
-              </p>
-            </div>
-          </div>
-        </div>
-      </SidebarSheet>
 
       {/* Restore Confirmation Dialog */}
       {restoreConfirmTransition.isMounted && pendingRestore && (
@@ -834,82 +893,5 @@ export function NavigationSidebar({
         </div>
       )}
     </>
-  );
-}
-
-function SidebarSheet({
-  isOpen,
-  title,
-  subtitle,
-  onClose,
-  children,
-}: {
-  isOpen: boolean;
-  title: string;
-  subtitle: string;
-  onClose: () => void;
-  children: React.ReactNode;
-}) {
-  useBackHandler(isOpen, onClose);
-  const transition = useModalTransition(isOpen, 220);
-  const swipe = useSwipeToClose({ isOpen, onClose, resetDelay: 0 });
-
-  if (!transition.isMounted) return null;
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center">
-      <div
-        className="absolute inset-0 bg-black/45 transition-opacity"
-        style={{
-          opacity: transition.isVisible ? swipe.overlayOpacity : 0,
-          transition: swipe.isDragging ? "none" : "opacity 160ms ease",
-        }}
-        onClick={onClose}
-      />
-
-      <div
-        role="dialog"
-        aria-modal="true"
-        className="relative flex max-h-[85vh] w-full max-w-md flex-col overflow-hidden rounded-t-2xl bg-popover shadow-2xl safe-bottom sm:rounded-2xl"
-        style={{
-          transform: `translate3d(0, ${swipe.dragOffset + (transition.isVisible ? 0 : 18)}px, 0)`,
-          opacity: transition.isVisible ? 1 : 0.98,
-          transition: swipe.isDragging
-            ? "none"
-            : "transform 220ms cubic-bezier(0.22,1,0.36,1), opacity 180ms ease",
-          willChange: "transform, opacity",
-          backfaceVisibility: "hidden",
-        }}
-      >
-        <div
-          className="flex shrink-0 cursor-grab justify-center pt-3 pb-1 active:cursor-grabbing touch-none sm:hidden"
-          {...swipe.dragHandlers}
-        >
-          <div className="h-1 w-10 rounded-full bg-border" />
-        </div>
-
-        <div
-          className="flex shrink-0 items-center justify-between border-b border-border px-4 pt-3 pb-3 sm:pt-4"
-          {...swipe.dragHandlers}
-        >
-          <div className="min-w-0">
-            <h2 className="text-base font-semibold text-foreground">{title}</h2>
-            <p className="text-xs text-muted-foreground">{subtitle}</p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={`Close ${title}`}
-            className="rounded-lg p-1.5 hover:bg-muted"
-          >
-            <X className="h-4 w-4 text-muted-foreground" />
-          </button>
-        </div>
-
-        <div className="app-scrollbar flex-1 overflow-y-auto px-4 py-4">
-          {children}
-        </div>
-      </div>
-    </div>
   );
 }
