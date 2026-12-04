@@ -6,6 +6,7 @@ import {
   ArrowLeft,
   ArrowUpRight,
   CalendarRange,
+  ChevronDown,
   Receipt,
   Search,
   X,
@@ -155,25 +156,31 @@ export function TransactionHistoryScreen({
     <div className="min-h-screen bg-background flex flex-col">
       {/* Header + Search + Compact Filters */}
       <header className="sticky top-0 z-10 border-b border-border bg-background/85 backdrop-blur-md safe-top">
-        <div className="space-y-3 px-4 pt-3 pb-3">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex min-w-0 items-center gap-2">
+        <div className="space-y-3 px-4 pt-3.5 pb-3.5">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-3">
               <button
                 type="button"
                 onClick={onBack}
                 aria-label="Back"
-                className="rounded-lg p-2 -ml-2 text-foreground transition-colors hover:bg-muted active:scale-95"
+                className="rounded-xl border border-border/60 bg-card/80 p-2 text-foreground transition-colors hover:bg-muted active:scale-95"
               >
-                <ArrowLeft className="h-5 w-5" />
+                <ArrowLeft className="h-4 w-4" />
               </button>
               <div className="min-w-0">
                 <h1 className="truncate text-base font-semibold text-foreground">
                   Transaction History
                 </h1>
-                <p className="truncate text-[11px] text-muted-foreground">
-                  {activeBook.name} · {filteredEntries.length} transaction
-                  {filteredEntries.length === 1 ? "" : "s"}
-                </p>
+                <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                  <span className="truncate font-medium text-sky-600 dark:text-sky-400">
+                    {activeBook.name}
+                  </span>
+                  <span>·</span>
+                  <span className="shrink-0">
+                    {filteredEntries.length} transaction
+                    {filteredEntries.length === 1 ? "" : "s"}
+                  </span>
+                </div>
               </div>
             </div>
 
@@ -181,7 +188,7 @@ export function TransactionHistoryScreen({
               <button
                 type="button"
                 onClick={clearFilters}
-                className="shrink-0 rounded-lg border border-border px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                className="shrink-0 rounded-lg border border-rose-500/25 bg-rose-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-rose-600 transition-colors hover:bg-rose-500/15 dark:text-rose-400"
               >
                 Reset Filters
               </button>
@@ -190,13 +197,13 @@ export function TransactionHistoryScreen({
 
           {/* Universal Search */}
           <div className="relative group">
-            <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground transition-colors group-focus-within:text-primary" />
+            <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground transition-colors group-focus-within:text-sky-500" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search description, member, category, ₹amount..."
-              className="w-full rounded-xl border border-transparent bg-muted/50 py-2 pr-8 pl-9 text-xs font-medium text-foreground placeholder:text-muted-foreground/60 transition-all focus:border-border focus:bg-muted focus:outline-none"
+              className="w-full rounded-xl border border-border/70 bg-muted/45 py-2.5 pr-9 pl-9 text-xs font-medium text-foreground placeholder:text-muted-foreground/65 transition-all focus:border-sky-500/40 focus:bg-muted focus:outline-none focus:ring-2 focus:ring-sky-500/15"
             />
             {search && (
               <button
@@ -211,7 +218,7 @@ export function TransactionHistoryScreen({
           </div>
 
           {/* Compact Filter Controls */}
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-2">
             {(
               [
                 { id: "all", label: "All" },
@@ -225,13 +232,13 @@ export function TransactionHistoryScreen({
                   key={option.id}
                   type="button"
                   onClick={() => setTypeFilter(option.id)}
-                  className={`rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                  className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
                     active
                       ? option.id === "lena"
                         ? "border-success/40 bg-success/15 text-success"
                         : option.id === "dena"
                           ? "border-danger/40 bg-danger/15 text-danger"
-                          : "border-foreground/25 bg-foreground text-background"
+                          : "border-sky-500/40 bg-sky-500/15 text-sky-600 dark:text-sky-400"
                       : "border-border bg-card/70 text-muted-foreground hover:bg-muted"
                   }`}
                 >
@@ -240,33 +247,47 @@ export function TransactionHistoryScreen({
               );
             })}
 
-            <select
-              aria-label="Filter by member"
-              value={memberFilter}
-              onChange={(e) => setMemberFilter(e.target.value)}
-              className="max-w-[130px] rounded-lg border border-border bg-card/70 px-2 py-1 text-[11px] font-medium text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
-            >
-              <option value="all">All Members</option>
-              {members.map((member) => (
-                <option key={member.id} value={member.id}>
-                  {member.name}
-                </option>
-              ))}
-            </select>
+            <div className="relative">
+              <select
+                aria-label="Filter by member"
+                value={memberFilter}
+                onChange={(e) => setMemberFilter(e.target.value)}
+                className={`appearance-none rounded-xl border py-1.5 pr-8 pl-3 text-xs font-medium transition-colors focus:outline-none focus:ring-1 focus:ring-indigo-500/40 ${
+                  memberFilter !== "all"
+                    ? "border-indigo-500/40 bg-indigo-500/15 text-indigo-700 dark:text-indigo-300"
+                    : "border-border bg-card/70 text-foreground"
+                }`}
+              >
+                <option value="all">All Members</option>
+                {members.map((member) => (
+                  <option key={member.id} value={member.id}>
+                    {member.name}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+            </div>
 
-            <select
-              aria-label="Filter by category"
-              value={categoryFilter}
-              onChange={(e) => setCategoryFilter(e.target.value)}
-              className="max-w-[135px] rounded-lg border border-border bg-card/70 px-2 py-1 text-[11px] font-medium text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
-            >
-              <option value="all">All Categories</option>
-              {availableCategoryOptions.map((cat) => (
-                <option key={cat.id} value={cat.id}>
-                  {cat.icon} {cat.label}
-                </option>
-              ))}
-            </select>
+            <div className="relative">
+              <select
+                aria-label="Filter by category"
+                value={categoryFilter}
+                onChange={(e) => setCategoryFilter(e.target.value)}
+                className={`appearance-none rounded-xl border py-1.5 pr-8 pl-3 text-xs font-medium transition-colors focus:outline-none focus:ring-1 focus:ring-amber-500/40 ${
+                  categoryFilter !== "all"
+                    ? "border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                    : "border-border bg-card/70 text-foreground"
+                }`}
+              >
+                <option value="all">All Categories</option>
+                {availableCategoryOptions.map((cat) => (
+                  <option key={cat.id} value={cat.id}>
+                    {cat.icon} {cat.label}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+            </div>
           </div>
         </div>
       </header>
@@ -297,11 +318,14 @@ export function TransactionHistoryScreen({
           <div className="space-y-4">
             {groupedEntries.map((group) => (
               <section key={group.dateKey} className="space-y-1.5">
-                <div className="flex items-center justify-between px-0.5">
-                  <h2 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                    {group.label}
-                  </h2>
-                  <span className="text-[10px] text-muted-foreground">
+                <div className="flex items-center justify-between px-1">
+                  <div className="flex items-center gap-2">
+                    <span className="h-1.5 w-1.5 rounded-full bg-sky-500" />
+                    <h2 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      {group.label}
+                    </h2>
+                  </div>
+                  <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
                     {group.entries.length}
                   </span>
                 </div>
@@ -417,10 +441,10 @@ export function TransactionHistoryScreen({
         <button
           type="button"
           onClick={() => setShowMonthFilter(true)}
-          className="fixed right-4 z-20 inline-flex items-center gap-2 rounded-full border border-border/80 bg-popover/95 px-4 py-3 text-sm font-semibold text-foreground shadow-[0_18px_40px_-24px_rgba(15,23,42,0.55)] backdrop-blur"
+          className="fixed right-4 z-20 inline-flex items-center gap-2 rounded-full border border-sky-500/30 bg-popover/95 px-4 py-3 text-sm font-semibold text-foreground shadow-[0_18px_40px_-24px_rgba(15,23,42,0.55)] backdrop-blur transition-colors hover:border-sky-500/50 active:scale-95"
           style={{ bottom: "calc(env(safe-area-inset-bottom, 0px) + 1rem)" }}
         >
-          <CalendarRange className="h-4 w-4 text-muted-foreground" />
+          <CalendarRange className="h-4 w-4 text-sky-500 dark:text-sky-400" />
           <span>
             {selectedMonth === "all"
               ? "All Months"
