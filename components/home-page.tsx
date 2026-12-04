@@ -34,7 +34,6 @@ import {
   Wallet,
   ShoppingBag,
   BookOpen,
-  ChevronRight,
   Menu,
   Pencil,
   Trash2,
@@ -362,7 +361,7 @@ export function HomePage({
                         setIsEditingName(false);
                       }
                     }}
-                    className="bg-muted border border-border rounded-lg px-2 py-1 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-primary/20 flex-1 min-w-0 text-center"
+                    className="bg-muted border border-border rounded-lg px-2 py-1 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-primary/20 flex-1 text-center"
                   />
                   <button
                     onClick={() => {
@@ -446,11 +445,10 @@ export function HomePage({
             <button
               key={tab}
               onClick={() => setActiveTab(tab)}
-              className={`flex-1 py-2 text-xs font-bold flex items-center justify-center gap-1.5 border-b-2 transition-colors ${
-                activeTab === tab
-                  ? "border-primary text-primary"
-                  : "border-transparent text-muted-foreground"
-              }`}
+              className={`flex-1 py-2 text-xs font-bold flex items-center justify-center gap-1.5 border-b-2 transition-colors ${activeTab === tab
+                ? "border-primary text-primary"
+                : "border-transparent text-muted-foreground"
+                }`}
             >
               {tab === "members" ? (
                 <Users className="w-3 h-3" />
@@ -581,29 +579,26 @@ export function HomePage({
               return (
                 <div
                   key={transaction.id}
-                  className={`flex items-center gap-3 rounded-xl border px-3 py-2.5 ${
-                    isCleared
-                      ? "border-success/20 bg-success/5"
-                      : "bg-card border-border"
-                  }`}
+                  className={`flex items-center gap-3 rounded-xl border px-3 py-2.5 ${isCleared
+                    ? "border-success/20 bg-success/5"
+                    : "bg-card border-border"
+                    }`}
                 >
                   <div
-                    className={`w-8 h-8 rounded-lg flex items-center justify-center text-sm shrink-0 ${
-                      cat
-                        ? cat.color
-                        : transaction.type === "lena"
-                          ? "bg-success/10 text-success"
-                          : "bg-danger/10 text-danger"
-                    }`}
+                    className={`w-8 h-8 rounded-lg flex items-center justify-center text-sm shrink-0 ${cat
+                      ? cat.color
+                      : transaction.type === "lena"
+                        ? "bg-success/10 text-success"
+                        : "bg-danger/10 text-danger"
+                      }`}
                   >
                     {cat ? cat.icon : memberName.charAt(0).toUpperCase()}
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-1.5">
                       <p
-                        className={`truncate text-sm font-medium ${
-                          isCleared ? "text-muted-foreground line-through" : ""
-                        }`}
+                        className={`truncate text-sm font-medium ${isCleared ? "text-muted-foreground line-through" : ""
+                          }`}
                       >
                         {transaction.description}
                       </p>
@@ -631,13 +626,12 @@ export function HomePage({
                   </div>
                   <div className="shrink-0 text-right">
                     <p
-                      className={`text-sm font-bold font-mono tabular-nums ${
-                        isCleared
-                          ? "text-muted-foreground line-through"
-                          : transaction.type === "lena"
-                            ? "text-success"
-                            : "text-danger"
-                      }`}
+                      className={`text-sm font-bold font-mono tabular-nums ${isCleared
+                        ? "text-muted-foreground line-through"
+                        : transaction.type === "lena"
+                          ? "text-success"
+                          : "text-danger"
+                        }`}
                     >
                       {transaction.type === "lena" ? "+" : "-"}
                       {formatCurrency(transaction.amount)}
@@ -708,11 +702,10 @@ export function HomePage({
               {state.books.map((book) => (
                 <div
                   key={book.id}
-                  className={`flex items-center gap-3 px-3 py-2.5 rounded-xl border transition-colors ${
-                    book.id === state.activeBookId
-                      ? "bg-foreground/5 border-foreground/20"
-                      : "border-border"
-                  }`}
+                  className={`flex items-center gap-3 px-3 py-2.5 rounded-xl border transition-colors ${book.id === state.activeBookId
+                    ? "bg-foreground/5 border-foreground/20"
+                    : "border-border"
+                    }`}
                 >
                   {editingBookId === book.id ? (
                     <>
