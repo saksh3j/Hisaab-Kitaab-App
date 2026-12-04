@@ -1,5 +1,36 @@
 import { useEffect, useRef } from "react";
 
+interface ModalEntry {
+  id: string;
+  onClose: () => void;
+}
+
+// Global stack of open modals so only the topmost modal responds to browser back
+// and sequential modal transitions (e.g. menu -> dialog) never orphan history entries.
+const modalStack: ModalEntry[] = [];
+let pendingBackTimeoutId: number | undefined;
+let pendingBackModalId: string | null = null;
+let listenerAttached = false;
+
+function handleGlobalPopState(e: PopStateEvent) {
+  const top = modalStack[modalStack.length - 1];
+  if (!top) return;
+
+  // If the current history state still matches the top modal, a deeper entry was popped.
+  if (e.state?.modalStateId === top.id) {
+    return;
+  }
+
+  modalStack.pop();
+  top.onClose();
+}
+
+function ensureGlobalListener() {
+  if (listenerAttached || typeof window === "undefined") return;
+  window.addEventListener("popstate", handleGlobalPopState);
+  listenerAttached = true;
+}
+
 /**
  * Hook to handle mobile back button to close a modal/drawer instead of navigating back.
  * @param isOpen Whether the modal is currently open
@@ -13,94 +44,96 @@ export function useBackHandler(
 ) {
   const closeRef = useRef(onClose);
   const modalStateIdRef = useRef<string | null>(null);
-  const closedByBackRef = useRef(false);
 
   useEffect(() => {
     closeRef.current = onClose;
   }, [onClose]);
 
   useEffect(() => {
-    let closeTimeoutId: number | undefined;
+    ensureGlobalListener();
 
     if (!isOpen) {
       const modalStateId = modalStateIdRef.current;
-      if (!modalStateId) {
-        return () => {
-          if (closeTimeoutId !== undefined) {
-            window.clearTimeout(closeTimeoutId);
-          }
-        };
+      if (!modalStateId) return;
+
+      modalStateIdRef.current = null;
+      const stackIndex = modalStack.findIndex((m) => m.id === modalStateId);
+      if (stackIndex !== -1) {
+        modalStack.splice(stackIndex, 1);
       }
 
+      // Only pop history if this modal was closed programmatically (not via popstate)
+      // and is currently the top entry in window.history.
       if (
-        !closedByBackRef.current &&
+        stackIndex !== -1 &&
         window.history.state?.modalOpen &&
         window.history.state?.modalStateId === modalStateId
       ) {
-        const closeHistoryEntry = () => {
+        pendingBackModalId = modalStateId;
+        pendingBackTimeoutId = window.setTimeout(() => {
+          const idToPop = pendingBackModalId;
+          pendingBackModalId = null;
+          pendingBackTimeoutId = undefined;
+
           if (
+            idToPop &&
             window.history.state?.modalOpen &&
-            window.history.state?.modalStateId === modalStateId
+            window.history.state?.modalStateId === idToPop
           ) {
             window.history.back();
           }
-        };
-
-        // Defer history.back() by a tick so a modal opening in the same render
-        // updates window.history.state first and isn't popped right after opening.
-        closeTimeoutId = window.setTimeout(
-          closeHistoryEntry,
-          closeHistoryDelay,
-        );
+        }, closeHistoryDelay);
       }
 
-      modalStateIdRef.current = null;
-      closedByBackRef.current = false;
-
-      return () => {
-        if (closeTimeoutId !== undefined) {
-          window.clearTimeout(closeTimeoutId);
-        }
-      };
+      return;
     }
 
     if (!modalStateIdRef.current) {
-      modalStateIdRef.current = `modal-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-      closedByBackRef.current = false;
-
-      // Push a new state to the history stack when the modal opens.
-      const currentState = window.history.state ?? {};
-      window.history.pushState(
-        {
-          ...currentState,
-          modalOpen: true,
-          modalStateId: modalStateIdRef.current,
+      const newId = `modal-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      modalStateIdRef.current = newId;
+      modalStack.push({
+        id: newId,
+        onClose: () => {
+          modalStateIdRef.current = null;
+          closeRef.current();
         },
-        "",
-      );
+      });
+
+      const currentState = window.history.state ?? {};
+      const nextState = {
+        ...currentState,
+        modalOpen: true,
+        modalStateId: newId,
+      };
+
+      // If another modal just closed in the same render, reuse its history slot
+      // instead of pushing a second entry and orphaning the old one.
+      if (
+        pendingBackModalId &&
+        currentState.modalStateId === pendingBackModalId
+      ) {
+        if (pendingBackTimeoutId !== undefined) {
+          window.clearTimeout(pendingBackTimeoutId);
+          pendingBackTimeoutId = undefined;
+        }
+        pendingBackModalId = null;
+        window.history.replaceState(nextState, "");
+      } else {
+        window.history.pushState(nextState, "");
+      }
     }
-
-    const handlePopState = (e: PopStateEvent) => {
-      if (!modalStateIdRef.current) return;
-      
-      // If the current history state still has our modal's ID, it means 
-      // a deeper nested modal was popped, not this one.
-      if (e.state?.modalStateId === modalStateIdRef.current) {
-        return;
-      }
-
-      closedByBackRef.current = true;
-      modalStateIdRef.current = null;
-      closeRef.current();
-    };
-
-    window.addEventListener("popstate", handlePopState);
-
-    return () => {
-      if (closeTimeoutId !== undefined) {
-        window.clearTimeout(closeTimeoutId);
-      }
-      window.removeEventListener("popstate", handlePopState);
-    };
   }, [closeHistoryDelay, isOpen]);
+
+  // Clean up on unmount if still registered
+  useEffect(() => {
+    return () => {
+      const modalStateId = modalStateIdRef.current;
+      if (!modalStateId) return;
+      modalStateIdRef.current = null;
+      const idx = modalStack.findIndex((m) => m.id === modalStateId);
+      if (idx !== -1) {
+        modalStack.splice(idx, 1);
+      }
+    };
+  }, []);
 }
