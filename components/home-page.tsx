@@ -269,13 +269,6 @@ export function HomePage({
                 <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-muted-foreground shrink-0">
                   Welcome
                 </p>
-                <div className="flex min-w-0 items-center gap-1">
-                  <h2 className="truncate text-sm font-semibold text-foreground">
-                    {userName}
-                  </h2>
-                  <span className="shrink-0 text-sm">👋</span>
-                  <Pencil className="w-2.5 h-2.5 text-muted-foreground opacity-60 group-hover:opacity-100 transition-opacity shrink-0" />
-                </div>
               </button>
             </div>
 
