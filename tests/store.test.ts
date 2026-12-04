@@ -172,9 +172,11 @@ describe("transaction editing and clear all", () => {
     expect(applyDateInputValue(originalIso, dateInput)).toBe(originalIso);
 
     const updated = updateMemberTransaction(multiMemberState, "member-1", "txn-1", {
+      type: "lena",
       description: "  Airport Cab  ",
       amount: 175.5,
       date: applyDateInputValue(originalIso, dateInput),
+      category: "travel",
     });
 
     expect(updated).not.toBeNull();
@@ -192,6 +194,29 @@ describe("transaction editing and clear all", () => {
     expect(updated!.books[1].members[0].transactions).toHaveLength(1);
   });
 
+  it("converts Give/Receive type, updates category, and recalculates summary", () => {
+    const originalIso = "2026-03-10T08:15:30.000Z";
+    const updated = updateMemberTransaction(multiMemberState, "member-1", "txn-1", {
+      type: "dena",
+      description: "Cab Refund",
+      amount: 120,
+      date: originalIso,
+      category: "food",
+    });
+
+    expect(updated).not.toBeNull();
+    const member = updated!.books[0].members[0];
+    expect(member.transactions[0].type).toBe("dena");
+    expect(member.transactions[0].category).toBe("food");
+    expect(calculateTransactionSummary(member.transactions)).toEqual({
+      totalLena: 0,
+      totalDena: 120,
+      balance: -120,
+      activeCount: 1,
+      clearedCount: 1,
+    });
+  });
+
   it("updates date when explicitly changed and keeps other metadata intact", () => {
     const originalIso = "2026-03-10T08:15:30.000Z";
     const nextDate = applyDateInputValue(originalIso, "2026-02-15");
@@ -199,21 +224,26 @@ describe("transaction editing and clear all", () => {
     expect(toDateInputValue(nextDate)).toBe("2026-02-15");
 
     const updated = updateMemberTransaction(multiMemberState, "member-1", "txn-2", {
+      type: "lena",
       description: "Dinner",
       amount: 60,
       date: nextDate,
+      category: undefined,
     });
 
     const updatedTxn = updated!.books[0].members[0].transactions[1];
+    expect(updatedTxn.type).toBe("lena");
     expect(updatedTxn.description).toBe("Dinner");
     expect(updatedTxn.amount).toBe(60);
     expect(updatedTxn.date).toBe(nextDate);
+    expect(updatedTxn.category).toBeUndefined();
     expect(updatedTxn.clearedAt).toBe("2026-03-12T10:00:00.000Z");
   });
 
   it("rejects invalid transaction edits", () => {
     expect(
       updateMemberTransaction(multiMemberState, "member-1", "txn-1", {
+        type: "lena",
         description: "   ",
         amount: 50,
         date: "2026-03-10",
@@ -221,6 +251,7 @@ describe("transaction editing and clear all", () => {
     ).toBeNull();
     expect(
       updateMemberTransaction(multiMemberState, "member-1", "txn-1", {
+        type: "lena",
         description: "Cab",
         amount: 0,
         date: "2026-03-10",
@@ -228,6 +259,7 @@ describe("transaction editing and clear all", () => {
     ).toBeNull();
     expect(
       updateMemberTransaction(multiMemberState, "member-1", "missing-id", {
+        type: "lena",
         description: "Cab",
         amount: 50,
         date: "2026-03-10",

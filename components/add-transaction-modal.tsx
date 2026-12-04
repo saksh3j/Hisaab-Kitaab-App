@@ -10,17 +10,22 @@ import {
   Plus,
   Wallet,
   ShoppingBag,
+  Pencil,
 } from "lucide-react";
 import {
   Member,
+  Transaction,
   TransactionCategory,
+  TransactionEditUpdates,
   TransactionSplit,
   CATEGORIES,
+  applyDateInputValue,
   formatCurrency,
   formatMoneyInput,
   parseMoneyInput,
   roundMoney,
   sanitizeMoneyInput,
+  toDateInputValue,
 } from "@/lib/store";
 import { buildEqualSplitPlan } from "@/lib/transaction-splits";
 import { useBackHandler } from "@/hooks/use-back-handler";
@@ -32,18 +37,36 @@ interface AddTransactionModalProps {
   members: Member[];
   mode: "payment" | "expense" | null;
   onClose: () => void;
-  onAdd: (
+  onAdd?: (
     type: "lena" | "dena",
     amount: number,
     description: string,
     splits: TransactionSplit[],
     category?: TransactionCategory,
   ) => void;
+  editTransaction?: Transaction | null;
+  editMemberId?: string;
+  onEditSave?: (
+    transactionId: string,
+    updates: TransactionEditUpdates,
+  ) => boolean | void;
 }
 
 type SplitMode = "equal" | "custom";
 const STEP = 50;
 const MIN_AMOUNT = 1;
+const DATE_INPUT_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+
+function isValidDateInput(value: string): boolean {
+  if (!DATE_INPUT_REGEX.test(value)) return false;
+  const [year, month, day] = value.split("-").map(Number);
+  const candidate = new Date(year, month - 1, day);
+  return (
+    candidate.getFullYear() === year &&
+    candidate.getMonth() === month - 1 &&
+    candidate.getDate() === day
+  );
+}
 
 export function AddTransactionModal({
   isOpen,
@@ -51,12 +74,23 @@ export function AddTransactionModal({
   mode,
   onClose,
   onAdd,
+  editTransaction = null,
+  editMemberId,
+  onEditSave,
 }: AddTransactionModalProps) {
   const lastModeRef = useRef<"payment" | "expense">(mode ?? "payment");
   if (mode !== null) {
     lastModeRef.current = mode;
   }
   const displayMode = mode ?? lastModeRef.current;
+
+  const lastEditTransactionRef = useRef<Transaction | null>(editTransaction);
+  if (isOpen && editTransaction) {
+    lastEditTransactionRef.current = editTransaction;
+  }
+  const activeEditTransaction =
+    editTransaction ?? (!isOpen ? lastEditTransactionRef.current : null);
+  const isEditMode = Boolean(activeEditTransaction);
 
   const [subType, setSubType] = useState<"received" | "gave">("gave");
   const [amount, setAmount] = useState(0);
@@ -65,6 +99,7 @@ export function AddTransactionModal({
   const [category, setCategory] = useState<TransactionCategory | undefined>(
     undefined,
   );
+  const [dateInput, setDateInput] = useState("");
   const [selectedMembers, setSelectedMembers] = useState<string[]>([]);
   const [splitMode, setSplitMode] = useState<SplitMode>("equal");
   const [includeMeInSplit, setIncludeMeInSplit] = useState(true);
@@ -73,26 +108,58 @@ export function AddTransactionModal({
   >({});
   const [memberSearch, setMemberSearch] = useState("");
   const [submitError, setSubmitError] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const isSubmittingRef = useRef(false);
 
-  useBackHandler(isOpen, onClose);
+  const handleClose = () => {
+    if (isSubmittingRef.current) return;
+    onClose();
+  };
+
+  useBackHandler(isOpen, handleClose);
   const transition = useModalTransition(isOpen, 220);
-  const swipe = useSwipeToClose({ isOpen, onClose, resetDelay: 0 });
+  const swipe = useSwipeToClose({
+    isOpen,
+    onClose: handleClose,
+    resetDelay: 0,
+  });
 
   useEffect(() => {
-    if (isOpen) {
-      setSelectedMembers([]);
-      setAmount(0);
-      setAmountStr("");
-      setDescription("");
-      setCategory(undefined);
-      setSubType("gave");
+    if (!isOpen) return;
+
+    isSubmittingRef.current = false;
+    setIsSubmitting(false);
+
+    if (editTransaction) {
+      setSubType(editTransaction.type === "dena" ? "received" : "gave");
+      setAmount(editTransaction.amount);
+      setAmountStr(formatMoneyInput(editTransaction.amount));
+      setDescription(editTransaction.description);
+      setCategory(editTransaction.category);
+      setDateInput(toDateInputValue(editTransaction.date));
+      setSelectedMembers(editMemberId ? [editMemberId] : []);
       setSplitMode("equal");
-      setIncludeMeInSplit(true);
+      setIncludeMeInSplit(false);
       setCustomSplitInputs({});
       setMemberSearch("");
       setSubmitError("");
+      return;
     }
-  }, [isOpen]);
+
+    lastEditTransactionRef.current = null;
+    setSelectedMembers([]);
+    setAmount(0);
+    setAmountStr("");
+    setDescription("");
+    setCategory(undefined);
+    setDateInput("");
+    setSubType("gave");
+    setSplitMode("equal");
+    setIncludeMeInSplit(true);
+    setCustomSplitInputs({});
+    setMemberSearch("");
+    setSubmitError("");
+  }, [isOpen, editTransaction, editMemberId]);
 
   const filteredMembers = useMemo(() => {
     if (!memberSearch.trim()) return members;
@@ -110,11 +177,11 @@ export function AddTransactionModal({
   );
 
   const selectedMembersKey = selectedMembers.join("|");
-  const isPayment = displayMode === "payment";
+  const isPayment = isEditMode ? true : displayMode === "payment";
   const shouldIncludeMe =
-    !isPayment && includeMeInSplit && selectedMembers.length > 0;
+    !isEditMode && !isPayment && includeMeInSplit && selectedMembers.length > 0;
   const shouldShowSplitSection =
-    !isPayment && (selectedMembers.length > 1 || shouldIncludeMe);
+    !isEditMode && !isPayment && (selectedMembers.length > 1 || shouldIncludeMe);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -320,6 +387,55 @@ export function AddTransactionModal({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmittingRef.current) return;
+
+    if (isEditMode && activeEditTransaction) {
+      const trimmedDescription = description.trim();
+      if (!trimmedDescription) {
+        const message = "Transaction name is required.";
+        setSubmitError(message);
+        toast.error(message);
+        return;
+      }
+
+      if (!Number.isFinite(amount) || amount <= 0) {
+        const message = "Enter a valid amount greater than 0.";
+        setSubmitError(message);
+        toast.error(message);
+        return;
+      }
+
+      if (!isValidDateInput(dateInput)) {
+        const message = "Please select a valid date.";
+        setSubmitError(message);
+        toast.error(message);
+        return;
+      }
+
+      isSubmittingRef.current = true;
+      setIsSubmitting(true);
+      try {
+        // Keep original timestamp untouched unless the user explicitly changed the date.
+        const nextDate = applyDateInputValue(
+          activeEditTransaction.date,
+          dateInput,
+        );
+        const saved = onEditSave?.(activeEditTransaction.id, {
+          type: finalType,
+          description: trimmedDescription,
+          amount: roundMoney(amount),
+          date: nextDate,
+          category,
+        });
+        if (saved !== false) {
+          onClose();
+        }
+      } finally {
+        isSubmittingRef.current = false;
+        setIsSubmitting(false);
+      }
+      return;
+    }
 
     if (selectedMembers.length === 0) {
       const message = "Kam se kam ek member select karo.";
@@ -369,7 +485,7 @@ export function AddTransactionModal({
         : undefined) ||
       (displayMode === "payment" ? "Payment" : "Expense");
 
-    onAdd(finalType, amount, desc, splits, category);
+    onAdd?.(finalType, amount, desc, splits, category);
     onClose();
   };
 
@@ -421,7 +537,7 @@ export function AddTransactionModal({
       <div
         className="absolute inset-0 bg-black/40 transition-opacity"
         style={overlayStyle}
-        onClick={onClose}
+        onClick={handleClose}
       />
 
       <div
@@ -440,16 +556,26 @@ export function AddTransactionModal({
           {...swipe.dragHandlers}
         >
           <div className="flex items-center gap-2">
-            {isPayment ? (
+            {isEditMode ? (
+              <Pencil className="h-4 w-4 text-muted-foreground" />
+            ) : isPayment ? (
               <Wallet className="h-4 w-4 text-muted-foreground" />
             ) : (
               <ShoppingBag className="h-4 w-4 text-muted-foreground" />
             )}
             <h2 className="text-base font-semibold">
-              {isPayment ? "Payment" : "Expense"}
+              {isEditMode
+                ? "Edit Transaction"
+                : isPayment
+                  ? "Payment"
+                  : "Expense"}
             </h2>
           </div>
-          <button onClick={onClose} className="rounded-lg p-1.5 hover:bg-muted">
+          <button
+            type="button"
+            onClick={handleClose}
+            className="rounded-lg p-1.5 hover:bg-muted"
+          >
             <X className="h-4 w-4 text-muted-foreground" />
           </button>
         </div>
@@ -540,9 +666,11 @@ export function AddTransactionModal({
                   </button>
                 ))}
               </div>
-              <p className="mt-2 text-[11px] text-muted-foreground">
-                Minimum amount: {formatCurrency(MIN_AMOUNT)}
-              </p>
+              {!isEditMode && (
+                <p className="mt-2 text-[11px] text-muted-foreground">
+                  Minimum amount: {formatCurrency(MIN_AMOUNT)}
+                </p>
+              )}
             </div>
 
             <div>
@@ -573,7 +701,7 @@ export function AddTransactionModal({
 
             <div>
               <label className="mb-1.5 block text-xs text-muted-foreground">
-                Note (optional)
+                {isEditMode ? "Transaction Name" : "Note (optional)"}
               </label>
               <input
                 type="text"
@@ -582,12 +710,36 @@ export function AddTransactionModal({
                   setDescription(e.target.value);
                   setSubmitError("");
                 }}
-                placeholder="Add a note..."
+                placeholder={
+                  isEditMode ? "Enter transaction name..." : "Add a note..."
+                }
                 className="w-full rounded-xl border border-border bg-input px-3 py-2.5 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
               />
             </div>
 
-            <div>
+            {isEditMode && (
+              <div>
+                <label
+                  htmlFor="transaction-edit-date"
+                  className="mb-1.5 block text-xs text-muted-foreground"
+                >
+                  Date
+                </label>
+                <input
+                  id="transaction-edit-date"
+                  type="date"
+                  value={dateInput}
+                  onChange={(e) => {
+                    setDateInput(e.target.value);
+                    setSubmitError("");
+                  }}
+                  className="w-full rounded-xl border border-border bg-input px-3 py-2.5 text-sm [color-scheme:light] focus:outline-none focus:ring-1 focus:ring-ring dark:[color-scheme:dark]"
+                />
+              </div>
+            )}
+
+            {!isEditMode && (
+              <div>
               <div className="mb-2 flex items-center justify-between">
                 <label className="text-xs text-muted-foreground">
                   {isPayment
@@ -674,7 +826,8 @@ export function AddTransactionModal({
                   })
                 )}
               </div>
-            </div>
+              </div>
+            )}
 
             {!isPayment && selectedMembers.length > 0 && (
               <button
@@ -828,20 +981,22 @@ export function AddTransactionModal({
           </div>
 
           <div className="shrink-0 border-t border-border px-4 pt-3 pb-4">
-            {selectedMembers.length > 0 && amount > 0 && (
+            {(isEditMode ? amount > 0 : selectedMembers.length > 0 && amount > 0) && (
               <div className="mb-3 flex flex-col gap-2 rounded-2xl border border-border/80 bg-muted/15 px-3 py-3 text-sm sm:flex-row sm:items-center sm:justify-between">
                 <span className="leading-relaxed text-muted-foreground">
-                  {isPayment
-                    ? "1 member"
-                    : !shouldShowSplitSection && selectedMembers.length === 1
+                  {isEditMode
+                    ? "1 transaction"
+                    : isPayment
                       ? "1 member"
-                      : splitMode === "custom"
-                        ? `Custom split • ${selectedMembers.length} member${
-                            selectedMembers.length === 1 ? "" : "s"
-                          }${shouldIncludeMe ? " + you" : ""}`
-                        : `Equal split • ${selectedMembers.length} member${
-                            selectedMembers.length === 1 ? "" : "s"
-                          }${shouldIncludeMe ? " + you" : ""}`}
+                      : !shouldShowSplitSection && selectedMembers.length === 1
+                        ? "1 member"
+                        : splitMode === "custom"
+                          ? `Custom split • ${selectedMembers.length} member${
+                              selectedMembers.length === 1 ? "" : "s"
+                            }${shouldIncludeMe ? " + you" : ""}`
+                          : `Equal split • ${selectedMembers.length} member${
+                              selectedMembers.length === 1 ? "" : "s"
+                            }${shouldIncludeMe ? " + you" : ""}`}
                 </span>
                 <span
                   className={`shrink-0 text-base font-mono font-bold ${
@@ -863,15 +1018,21 @@ export function AddTransactionModal({
             <button
               type="submit"
               disabled={
-                amount < MIN_AMOUNT ||
-                selectedMembers.length === 0 ||
-                Boolean(splitError)
+                isEditMode
+                  ? isSubmitting
+                  : amount < MIN_AMOUNT ||
+                    selectedMembers.length === 0 ||
+                    Boolean(splitError)
               }
               className={`w-full rounded-xl py-3 text-sm font-medium text-white transition-opacity disabled:opacity-40 ${
                 finalType === "lena" ? "bg-success" : "bg-danger"
               }`}
             >
-              Add {isPayment ? "Payment" : "Expense"}
+              {isEditMode
+                ? isSubmitting
+                  ? "Saving..."
+                  : "Save Changes"
+                : `Add ${isPayment ? "Payment" : "Expense"}`}
             </button>
           </div>
         </form>

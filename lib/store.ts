@@ -463,9 +463,11 @@ export function formatTransactionMonth(monthKey: string): string {
 }
 
 export interface TransactionEditUpdates {
+  type: "lena" | "dena";
   description: string;
   amount: number;
   date: string;
+  category?: TransactionCategory;
 }
 
 export function updateMemberTransaction(
@@ -478,6 +480,7 @@ export function updateMemberTransaction(
   const normalizedAmount = roundMoney(updates.amount);
 
   if (
+    (updates.type !== "lena" && updates.type !== "dena") ||
     !trimmedDescription ||
     !Number.isFinite(normalizedAmount) ||
     normalizedAmount <= 0 ||
@@ -510,9 +513,11 @@ export function updateMemberTransaction(
               transaction.id === transactionId
                 ? {
                     ...transaction,
+                    type: updates.type,
                     description: trimmedDescription,
                     amount: normalizedAmount,
                     date: updates.date,
+                    category: updates.category,
                   }
                 : transaction,
             ),

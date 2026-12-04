@@ -18,7 +18,7 @@ import {
 } from "@/lib/store";
 import { MonthFilterSheet } from "./month-filter-sheet";
 import { AddMemberModal } from "./add-member-modal";
-import { EditTransactionModal } from "./edit-transaction-modal";
+import { AddTransactionModal } from "./add-transaction-modal";
 import {
   ArrowLeft,
   Download,
@@ -1279,12 +1279,15 @@ export function MemberDetail({
         </div>
       )}
 
-      {/* Edit Transaction Modal */}
-      <EditTransactionModal
+      {/* Edit Transaction reusing AddTransactionModal */}
+      <AddTransactionModal
         isOpen={transactionToEdit !== null}
-        transaction={transactionToEdit}
+        members={members}
+        mode="payment"
+        editTransaction={transactionToEdit}
+        editMemberId={member.id}
         onClose={() => setTransactionToEdit(null)}
-        onSave={(transactionId, updates) =>
+        onEditSave={(transactionId, updates) =>
           onUpdateTransaction(member.id, transactionId, updates)
         }
       />
