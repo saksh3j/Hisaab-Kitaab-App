@@ -9,6 +9,7 @@ import {
   ChevronRight,
   Download,
   HardDrive,
+  Heart,
   Info,
   Moon,
   Sun,
@@ -442,8 +443,13 @@ export function SettingsScreen({
               <span className="font-medium text-foreground">Saksham Jain</span>
             </div>
             <div className="px-4 py-3 text-center">
-              <p className="text-xs font-semibold text-foreground/85">
-                Made with love by Saksham Jain
+              <p className="inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-foreground/85">
+                <span>Made with</span>
+                <Heart
+                  className="h-3.5 w-3.5 fill-danger text-danger"
+                  aria-hidden="true"
+                />
+                <span>by Saksham Jain</span>
               </p>
             </div>
           </div>

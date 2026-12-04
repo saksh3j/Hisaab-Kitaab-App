@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useMemo, useRef, useEffect } from "react";
-import { useTheme } from "next-themes";
 import { toast } from "sonner";
 import {
   Member,
@@ -22,6 +21,7 @@ import { MemberCard } from "./member-card";
 import { AddMemberModal } from "./add-member-modal";
 import { AddTransactionModal } from "./add-transaction-modal";
 import { MonthFilterSheet } from "./month-filter-sheet";
+import { NavigationSidebar } from "./navigation-sidebar";
 import { useBackHandler } from "@/hooks/use-back-handler";
 import { useModalTransition } from "@/hooks/use-modal-transition";
 import { useSwipeToClose } from "@/hooks/use-swipe-to-close";
@@ -34,16 +34,14 @@ import {
   ShoppingBag,
   BookOpen,
   ChevronRight,
+  Menu,
   Pencil,
   Trash2,
   X,
   Check,
-  Sun,
-    Moon,
-    Settings,
-    ReceiptIndianRupee,
-    CalendarRange,
-  } from "lucide-react";
+  ReceiptIndianRupee,
+  CalendarRange,
+} from "lucide-react";
 
 interface HomePageProps {
   state: AppState;
@@ -97,8 +95,14 @@ export function HomePage({
   const [tempUserName, setTempUserName] = useState(userName);
   const [showHistoryFilter, setShowHistoryFilter] = useState(false);
   const [selectedHistoryMonth, setSelectedHistoryMonth] = useState("all");
-  const { resolvedTheme, setTheme } = useTheme();
-  const isDark = resolvedTheme === "dark";
+  const [showSidebar, setShowSidebar] = useState(false);
+  const [edgeDragOffset, setEdgeDragOffset] = useState<number | null>(null);
+  const edgeSwipeActive = useRef(false);
+  const edgeSwipeStartX = useRef(0);
+  const edgeSwipeStartY = useRef(0);
+  const edgeSwipeLastX = useRef(0);
+  const edgeSwipeLastTime = useRef(0);
+  const edgeSwipeVelocity = useRef(0);
 
   useBackHandler(showBooks, () => setShowBooks(false));
   useBackHandler(bookToDelete !== null, () => setBookToDelete(null));
@@ -110,12 +114,57 @@ export function HomePage({
     resetDelay: 0,
   });
 
-  const toggleTheme = () => {
-    setTheme(isDark ? "light" : "dark");
-  };
-
   const tabSwipeStartX = useRef(0);
   const tabSwipeStartY = useRef(0);
+
+  const handleEdgeTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (showSidebar || showBooks || showAddMember || transactionMode !== null || e.touches.length !== 1) {
+      return;
+    }
+    const touch = e.touches[0];
+    if (touch.clientX > 32) return;
+
+    edgeSwipeActive.current = true;
+    edgeSwipeStartX.current = touch.clientX;
+    edgeSwipeStartY.current = touch.clientY;
+    edgeSwipeLastX.current = touch.clientX;
+    edgeSwipeLastTime.current = performance.now();
+    edgeSwipeVelocity.current = 0;
+  };
+
+  const handleEdgeTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (!edgeSwipeActive.current) return;
+    const touch = e.touches[0];
+    const deltaX = touch.clientX - edgeSwipeStartX.current;
+    const deltaY = touch.clientY - edgeSwipeStartY.current;
+
+    if (edgeDragOffset === null) {
+      if (Math.abs(deltaX) < 8 && Math.abs(deltaY) < 8) return;
+      if (Math.abs(deltaY) > Math.abs(deltaX) || deltaX <= 0) {
+        edgeSwipeActive.current = false;
+        return;
+      }
+    }
+
+    const now = performance.now();
+    const dt = Math.max(now - edgeSwipeLastTime.current, 1);
+    edgeSwipeVelocity.current = (touch.clientX - edgeSwipeLastX.current) / dt;
+    edgeSwipeLastX.current = touch.clientX;
+    edgeSwipeLastTime.current = now;
+    setEdgeDragOffset(Math.max(0, deltaX));
+  };
+
+  const handleEdgeTouchEnd = () => {
+    if (!edgeSwipeActive.current) return;
+    edgeSwipeActive.current = false;
+
+    const shouldOpen =
+      (edgeDragOffset ?? 0) >= 65 || edgeSwipeVelocity.current >= 0.4;
+    setEdgeDragOffset(null);
+    if (shouldOpen) {
+      setShowSidebar(true);
+    }
+  };
 
   const members = activeBook.members;
 
@@ -268,13 +317,28 @@ export function HomePage({
   };
 
   return (
-    <div className="min-h-screen bg-background flex flex-col">
+    <div
+      className="min-h-screen bg-background flex flex-col"
+      onTouchStart={handleEdgeTouchStart}
+      onTouchMove={handleEdgeTouchMove}
+      onTouchEnd={handleEdgeTouchEnd}
+      onTouchCancel={handleEdgeTouchEnd}
+    >
       {/* Header */}
 
       <header className="sticky top-0 z-10 bg-background/80 backdrop-blur-md safe-top border-b border-border">
         <div className="px-4 pt-6 pb-4 space-y-5">
-          {/* Greeting */}
-          <div className="flex w-full items-center justify-start">
+          {/* Hamburger + Greeting */}
+          <div className="flex w-full items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setShowSidebar(true)}
+              aria-label="Open menu"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border/70 bg-card/80 text-foreground shadow-sm transition-all hover:bg-muted active:scale-95"
+            >
+              <Menu className="h-4 w-4" />
+            </button>
+
             {isEditingName ? (
               <div className="flex max-w-xs items-center gap-2">
                 <input
@@ -327,7 +391,7 @@ export function HomePage({
             )}
           </div>
 
-          {/* Book Selector & Theme/Add Row */}
+          {/* Book Selector & Add Row */}
           <div className="flex items-center justify-between">
             <button
               onClick={() => setShowBooks(true)}
@@ -341,24 +405,6 @@ export function HomePage({
             </button>
 
             <div className="flex items-center gap-1.5">
-              <button
-                onClick={toggleTheme}
-                className="p-2 rounded-lg border border-border hover:bg-muted transition-all active:scale-95"
-                aria-label="Toggle theme"
-              >
-                {isDark ? (
-                  <Sun className="w-3.5 h-3.5 text-amber-500" />
-                ) : (
-                  <Moon className="w-3.5 h-3.5 text-indigo-500" />
-                )}
-              </button>
-              <button
-                onClick={onOpenSettings}
-                className="p-2 rounded-lg border border-border hover:bg-muted transition-all active:scale-95"
-                aria-label="Open settings"
-              >
-                <Settings className="w-3.5 h-3.5 text-muted-foreground" />
-              </button>
               <button
                 onClick={() => setShowAddMember(true)}
                 className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-bold shadow-md shadow-primary/10 active:scale-95 transition-all"
@@ -832,6 +878,15 @@ export function HomePage({
         mode={transactionMode}
         onClose={() => setTransactionMode(null)}
         onAdd={onAddTransaction}
+      />
+      <NavigationSidebar
+        isOpen={showSidebar}
+        userName={userName}
+        activeBookName={activeBook.name}
+        membersCount={members.length}
+        edgeDragOffset={edgeDragOffset}
+        onClose={() => setShowSidebar(false)}
+        onOpenSettings={onOpenSettings}
       />
     </div>
   );
