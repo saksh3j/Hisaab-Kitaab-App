@@ -211,6 +211,15 @@ export function NavigationSidebar({
   const isEdgePreview = !isOpen && edgeDragOffset !== null && edgeDragOffset > 0;
   const shouldRenderDrawer = transition.isMounted || isEdgePreview;
 
+  useEffect(() => {
+    if (!shouldRenderDrawer) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [shouldRenderDrawer]);
+
   const currentThemeLabel = mounted
     ? resolvedTheme === "dark"
       ? "Dark"
@@ -246,6 +255,7 @@ export function NavigationSidebar({
   }, [isEdgePreview, edgeDragOffset, transition.isVisible]);
 
   const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    e.stopPropagation();
     if (!isOpen || e.touches.length !== 1) return;
     const touch = e.touches[0];
     dragStartX.current = touch.clientX;
@@ -259,7 +269,8 @@ export function NavigationSidebar({
   };
 
   const handleTouchMove = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (!isTracking.current || !isOpen) return;
+    e.stopPropagation();
+    if (!isTracking.current || !isOpen || e.touches.length !== 1) return;
     const touch = e.touches[0];
     const deltaX = touch.clientX - dragStartX.current;
     const deltaY = touch.clientY - dragStartY.current;
@@ -273,35 +284,42 @@ export function NavigationSidebar({
       isHorizontalDrag.current = true;
     }
 
-    const clamped = Math.min(0, Math.max(-DRAWER_MAX_WIDTH, deltaX));
+    e.preventDefault();
+    const drawerWidth = panelRef.current?.offsetWidth || DRAWER_MAX_WIDTH;
+    const clamped = Math.min(0, Math.max(-drawerWidth, deltaX));
     currentOffset.current = clamped;
 
     const now = performance.now();
-    const dt = Math.max(now - lastTime.current, 1);
-    velocity.current = (touch.clientX - lastX.current) / dt;
-    lastX.current = touch.clientX;
-    lastTime.current = now;
+    const dt = now - lastTime.current;
+    if (dt >= 4) {
+      const instantVelocity = (touch.clientX - lastX.current) / dt;
+      velocity.current = velocity.current * 0.4 + instantVelocity * 0.6;
+      lastX.current = touch.clientX;
+      lastTime.current = now;
+    }
 
     if (panelRef.current && overlayRef.current) {
       panelRef.current.style.transition = "none";
       overlayRef.current.style.transition = "none";
       panelRef.current.style.transform = `translate3d(${clamped}px, 0, 0)`;
       overlayRef.current.style.opacity = String(
-        Math.max(0, 1 + clamped / DRAWER_MAX_WIDTH),
+        Math.max(0, 1 + clamped / drawerWidth),
       );
     }
   };
 
-  const handleTouchEnd = () => {
+  const handleTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+    e.stopPropagation();
     if (!isTracking.current) return;
     isTracking.current = false;
 
     if (!isHorizontalDrag.current) return;
     isHorizontalDrag.current = false;
 
+    const drawerWidth = panelRef.current?.offsetWidth || DRAWER_MAX_WIDTH;
     const shouldClose =
-      currentOffset.current <= -CLOSE_THRESHOLD ||
-      velocity.current <= -CLOSE_VELOCITY;
+      currentOffset.current <= -(drawerWidth * 0.32) ||
+      (currentOffset.current <= -36 && velocity.current <= -0.55);
 
     if (shouldClose) {
       onClose();
@@ -378,7 +396,7 @@ export function NavigationSidebar({
         >
           <div
             ref={overlayRef}
-            className="absolute inset-0 bg-black/50"
+            className="absolute inset-0 bg-black/50 touch-none"
             style={{ opacity: 0 }}
             onClick={onClose}
           />
@@ -431,7 +449,6 @@ export function NavigationSidebar({
                       type="button"
                       onClick={(event) => {
                         event.stopPropagation();
-                        onClose();
                         onOpenProfile();
                       }}
                       aria-label="Edit profile"

@@ -5,7 +5,9 @@ import {
   formatCurrency,
   getTransactionMonthKey,
   resolveTransactionCategory,
+  roundMoney,
   toDateInputValue,
+  toMinorUnits,
 } from "@/lib/store";
 
 export interface GlobalTransactionEntry {
@@ -21,8 +23,52 @@ export interface HistoryFilterOptions {
   type: TransactionTypeFilter;
   memberId: string;
   categoryId: string;
+  fromDate?: string;
+  toDate?: string;
+  minAmount?: number | null;
+  maxAmount?: number | null;
   search: string;
   categories: CategoryItem[];
+}
+
+const DATE_KEY_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+
+export function isValidDateRange(fromDate?: string, toDate?: string): boolean {
+  const from = fromDate?.trim() || "";
+  const to = toDate?.trim() || "";
+  if (from && !DATE_KEY_REGEX.test(from)) return false;
+  if (to && !DATE_KEY_REGEX.test(to)) return false;
+  if (from && to && from > to) return false;
+  return true;
+}
+
+export function isValidAmountRange(
+  minAmount?: number | null,
+  maxAmount?: number | null,
+): boolean {
+  if (
+    minAmount !== undefined &&
+    minAmount !== null &&
+    (!Number.isFinite(minAmount) || minAmount < 0)
+  ) {
+    return false;
+  }
+  if (
+    maxAmount !== undefined &&
+    maxAmount !== null &&
+    (!Number.isFinite(maxAmount) || maxAmount < 0)
+  ) {
+    return false;
+  }
+  if (
+    minAmount !== undefined &&
+    minAmount !== null &&
+    maxAmount !== undefined &&
+    maxAmount !== null
+  ) {
+    return toMinorUnits(roundMoney(minAmount)) <= toMinorUnits(roundMoney(maxAmount));
+  }
+  return true;
 }
 
 export interface TransactionDateGroup {
@@ -94,6 +140,21 @@ export function filterBookTransactions(
   entries: GlobalTransactionEntry[],
   options: HistoryFilterOptions,
 ): GlobalTransactionEntry[] {
+  const fromDate = options.fromDate?.trim() || "";
+  const toDate = options.toDate?.trim() || "";
+  const minMinor =
+    options.minAmount !== undefined &&
+    options.minAmount !== null &&
+    Number.isFinite(options.minAmount)
+      ? toMinorUnits(roundMoney(options.minAmount))
+      : null;
+  const maxMinor =
+    options.maxAmount !== undefined &&
+    options.maxAmount !== null &&
+    Number.isFinite(options.maxAmount)
+      ? toMinorUnits(roundMoney(options.maxAmount))
+      : null;
+
   return entries.filter((entry) => {
     const { transaction, memberId } = entry;
 
@@ -117,6 +178,19 @@ export function filterBookTransactions(
       transaction.category !== options.categoryId
     ) {
       return false;
+    }
+
+    if (fromDate || toDate) {
+      const txnDateKey = toDateInputValue(transaction.date);
+      if (!txnDateKey) return false;
+      if (fromDate && txnDateKey < fromDate) return false;
+      if (toDate && txnDateKey > toDate) return false;
+    }
+
+    if (minMinor !== null || maxMinor !== null) {
+      const txnMinor = toMinorUnits(roundMoney(transaction.amount));
+      if (minMinor !== null && txnMinor < minMinor) return false;
+      if (maxMinor !== null && txnMinor > maxMinor) return false;
     }
 
     return matchesHistorySearch(entry, options.search, options.categories);

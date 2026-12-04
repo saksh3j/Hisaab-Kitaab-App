@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useMemo, useRef } from "react";
+import Image from "next/image";
 import { toast } from "sonner";
 import { AvatarData } from "@/lib/avatar";
 import {
@@ -116,7 +117,14 @@ export function HomePage({
   });
 
   const handleEdgeTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (showSidebar || showBooks || showAddMember || transactionMode !== null || e.touches.length !== 1) {
+    if (
+      showSidebar ||
+      showProfileModal ||
+      showBooks ||
+      showAddMember ||
+      transactionMode !== null ||
+      e.touches.length !== 1
+    ) {
       return;
     }
     const touch = e.touches[0];
@@ -244,20 +252,33 @@ export function HomePage({
       onTouchCancel={handleEdgeTouchEnd}
     >
       {/* Header */}
-      <header className="bg-background safe-top border-b border-border">
-        <div className="px-4 pt-4 pb-3 space-y-3.5">
-          {/* Hamburger Menu */}
-          <div className="flex items-center">
+      <header className="bg-background border-b border-border">
+        {/* Top Branded Header Bar */}
+        <div className="safe-top border-b border-emerald-600/15 bg-gradient-to-r from-card via-emerald-50/75 to-emerald-100/45 dark:border-emerald-500/15 dark:from-[#141615] dark:via-[#111d17] dark:to-[#0c261b]">
+          <div className="flex items-center gap-3 px-4 py-3">
             <button
               type="button"
               onClick={() => setShowSidebar(true)}
               aria-label="Open menu"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border/70 bg-card text-foreground shadow-sm transition-all hover:bg-muted active:scale-95"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border/70 bg-background/80 text-foreground shadow-sm transition-all hover:bg-muted active:scale-95 dark:border-emerald-500/20 dark:bg-emerald-950/50"
             >
               <Menu className="h-4 w-4" />
             </button>
-          </div>
 
+            <div className="flex min-w-0 items-center gap-2.5">
+              <div className="min-w-0">
+                <h1 className="truncate text-sm font-bold tracking-tight text-foreground sm:text-base">
+                  Hisaab Kitaab
+                </h1>
+                <p className="truncate text-[11px] font-medium text-emerald-700/85 dark:text-emerald-300/80">
+                  Your hisaab, sorted. ✨
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="px-4 pt-3 pb-3 space-y-3">
           {/* Transaction Quick Actions */}
           <div className="grid grid-cols-2 gap-2">
             <button
@@ -293,7 +314,7 @@ export function HomePage({
               onClick={() => setShowAddMember(true)}
               aria-label="Add member"
               title="Add member"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm shadow-primary/10 transition-all hover:opacity-90 active:scale-95"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-sky-500/20 bg-sky-500/15 text-sky-600 transition-colors hover:bg-sky-500/20 active:scale-95 dark:text-sky-400"
             >
               <UserPlus className="h-4 w-4" />
             </button>
@@ -345,10 +366,12 @@ export function HomePage({
                   Add someone to start
                 </p>
                 <button
+                  type="button"
                   onClick={() => setShowAddMember(true)}
-                  className="px-4 py-2 bg-foreground text-background rounded-lg text-sm font-medium"
+                  className="inline-flex items-center gap-2 rounded-xl border border-sky-500/20 bg-sky-500/15 px-4 py-2 text-sm font-semibold text-sky-600 transition-colors hover:bg-sky-500/20 active:scale-95 dark:text-sky-400"
                 >
-                  Add Member
+                  <UserPlus className="h-4 w-4" />
+                  <span>Add Member</span>
                 </button>
               </>
             ) : (

@@ -5,10 +5,14 @@ import {
   ArrowDownLeft,
   ArrowLeft,
   ArrowUpRight,
+  CalendarDays,
   CalendarRange,
   ChevronDown,
+  IndianRupee,
   Receipt,
   Search,
+  Tag,
+  Users,
   X,
 } from "lucide-react";
 import {
@@ -19,6 +23,7 @@ import {
   formatTransactionMonth,
   getTransactionMonthKey,
   isTransactionCleared,
+  parseMoneyInput,
   resolveTransactionCategory,
 } from "@/lib/store";
 import {
@@ -27,7 +32,10 @@ import {
   filterBookTransactions,
   groupTransactionsByDate,
 } from "@/lib/history";
+import { Avatar } from "@/components/avatar";
 import { MonthFilterSheet } from "@/components/month-filter-sheet";
+import { HistoryFilterPickerSheet } from "@/components/history-filter-picker-sheet";
+import { HistoryRangeFilterSheet } from "@/components/history-range-filter-sheet";
 
 interface TransactionHistoryScreenProps {
   activeBook: Book;
@@ -46,6 +54,18 @@ function formatTime(dateStr: string): string {
   });
 }
 
+function formatShortDate(dateKey: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return dateKey;
+  const [year, month, day] = dateKey.split("-").map(Number);
+  const date = new Date(year, month - 1, day);
+  const currentYear = new Date().getFullYear();
+  return date.toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    ...(year !== currentYear ? { year: "2-digit" } : {}),
+  });
+}
+
 export function TransactionHistoryScreen({
   activeBook,
   categories,
@@ -57,7 +77,17 @@ export function TransactionHistoryScreen({
   const [typeFilter, setTypeFilter] = useState<TransactionTypeFilter>("all");
   const [memberFilter, setMemberFilter] = useState("all");
   const [categoryFilter, setCategoryFilter] = useState("all");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
+  const [minAmountStr, setMinAmountStr] = useState("");
+  const [maxAmountStr, setMaxAmountStr] = useState("");
   const [showMonthFilter, setShowMonthFilter] = useState(false);
+  const [pickerMode, setPickerMode] = useState<"member" | "category" | null>(
+    null,
+  );
+  const [rangeFilterMode, setRangeFilterMode] = useState<
+    "date" | "amount" | null
+  >(null);
 
   const members = activeBook.members;
   const memberLookup = useMemo(
@@ -113,6 +143,30 @@ export function TransactionHistoryScreen({
     return Array.from(map.values());
   }, [allEntries, categories]);
 
+  const { memberCounts, categoryCounts } = useMemo(() => {
+    const mCounts = new Map<string, number>();
+    const cCounts = new Map<string, number>();
+
+    allEntries.forEach(({ memberId, transaction }) => {
+      mCounts.set(memberId, (mCounts.get(memberId) ?? 0) + 1);
+      if (transaction.category) {
+        cCounts.set(
+          transaction.category,
+          (cCounts.get(transaction.category) ?? 0) + 1,
+        );
+      }
+    });
+
+    return { memberCounts: mCounts, categoryCounts: cCounts };
+  }, [allEntries]);
+
+  const parsedMinAmount = minAmountStr.trim()
+    ? parseMoneyInput(minAmountStr)
+    : null;
+  const parsedMaxAmount = maxAmountStr.trim()
+    ? parseMoneyInput(maxAmountStr)
+    : null;
+
   const filteredEntries = useMemo(
     () =>
       filterBookTransactions(allEntries, {
@@ -120,6 +174,10 @@ export function TransactionHistoryScreen({
         type: typeFilter,
         memberId: memberFilter,
         categoryId: categoryFilter,
+        fromDate,
+        toDate,
+        minAmount: parsedMinAmount,
+        maxAmount: parsedMaxAmount,
         search,
         categories,
       }),
@@ -127,9 +185,13 @@ export function TransactionHistoryScreen({
       allEntries,
       categories,
       categoryFilter,
+      fromDate,
       memberFilter,
+      parsedMaxAmount,
+      parsedMinAmount,
       search,
       selectedMonth,
+      toDate,
       typeFilter,
     ],
   );
@@ -139,17 +201,52 @@ export function TransactionHistoryScreen({
     [filteredEntries],
   );
 
+  const selectedMember =
+    memberFilter !== "all" ? memberLookup.get(memberFilter) : undefined;
+  const selectedCategory =
+    categoryFilter !== "all"
+      ? availableCategoryOptions.find((c) => c.id === categoryFilter)
+      : undefined;
+
+  const hasDateFilter = Boolean(fromDate || toDate);
+  const hasAmountFilter = Boolean(minAmountStr.trim() || maxAmountStr.trim());
+  const dateFilterLabel =
+    fromDate && toDate
+      ? `${formatShortDate(fromDate)} – ${formatShortDate(toDate)}`
+      : fromDate
+        ? `From ${formatShortDate(fromDate)}`
+        : toDate
+          ? `To ${formatShortDate(toDate)}`
+          : "Date";
+
+  const amountFilterLabel =
+    parsedMinAmount !== null && parsedMaxAmount !== null
+      ? `${formatCurrency(parsedMinAmount)} – ${formatCurrency(parsedMaxAmount)}`
+      : parsedMinAmount !== null
+        ? `Min ${formatCurrency(parsedMinAmount)}`
+        : parsedMaxAmount !== null
+          ? `Max ${formatCurrency(parsedMaxAmount)}`
+          : "Amount";
+
   const hasActiveFilters =
     selectedMonth !== "all" ||
     typeFilter !== "all" ||
     memberFilter !== "all" ||
-    categoryFilter !== "all";
+    categoryFilter !== "all" ||
+    hasDateFilter ||
+    hasAmountFilter ||
+    Boolean(search.trim());
 
   const clearFilters = () => {
+    setSearch("");
     setSelectedMonth("all");
     setTypeFilter("all");
     setMemberFilter("all");
     setCategoryFilter("all");
+    setFromDate("");
+    setToDate("");
+    setMinAmountStr("");
+    setMaxAmountStr("");
   };
 
   return (
@@ -218,73 +315,195 @@ export function TransactionHistoryScreen({
           </div>
 
           {/* Compact Filter Controls */}
-          <div className="flex flex-wrap items-center gap-2">
-            {(
-              [
-                { id: "all", label: "All" },
-                { id: "lena", label: "Diye The" },
-                { id: "dena", label: "Liye The" },
-              ] as const
-            ).map((option) => {
-              const active = typeFilter === option.id;
-              return (
-                <button
-                  key={option.id}
-                  type="button"
-                  onClick={() => setTypeFilter(option.id)}
-                  className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${active
-                      ? option.id === "lena"
-                        ? "border-success/40 bg-success/15 text-success"
-                        : option.id === "dena"
-                          ? "border-danger/40 bg-danger/15 text-danger"
-                          : "border-sky-500/40 bg-sky-500/15 text-sky-600 dark:text-sky-400"
-                      : "border-border bg-card/70 text-muted-foreground hover:bg-muted"
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  { id: "all", label: "All" },
+                  { id: "lena", label: "Diye The" },
+                  { id: "dena", label: "Liye The" },
+                ] as const
+              ).map((option) => {
+                const active = typeFilter === option.id;
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    onClick={() => setTypeFilter(option.id)}
+                    className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                      active
+                        ? option.id === "lena"
+                          ? "border-rose-500/35 bg-rose-500/12 text-rose-700 dark:text-rose-300"
+                          : option.id === "dena"
+                            ? "border-emerald-500/35 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
+                            : "border-sky-500/35 bg-sky-500/12 text-sky-700 dark:text-sky-300"
+                        : option.id === "lena"
+                          ? "border-border/80 bg-card/80 text-rose-700/85 hover:bg-muted/60 dark:text-rose-300/85"
+                          : option.id === "dena"
+                            ? "border-border/80 bg-card/80 text-emerald-700/85 hover:bg-muted/60 dark:text-emerald-300/85"
+                            : "border-border/80 bg-card/80 text-sky-700/85 hover:bg-muted/60 dark:text-sky-300/85"
                     }`}
-                >
-                  {option.label}
-                </button>
-              );
-            })}
+                  >
+                    {option.label}
+                  </button>
+                );
+              })}
 
-            <div className="relative">
-              <select
+              {/* Member Picker Trigger */}
+              <button
+                type="button"
+                onClick={() => setPickerMode("member")}
                 aria-label="Filter by member"
-                value={memberFilter}
-                onChange={(e) => setMemberFilter(e.target.value)}
-                className={`appearance-none rounded-xl border py-1.5 pr-8 pl-3 text-xs font-medium transition-colors focus:outline-none focus:ring-1 focus:ring-indigo-500/40 ${memberFilter !== "all"
-                    ? "border-indigo-500/40 bg-indigo-500/15 text-indigo-700 dark:text-indigo-300"
-                    : "border-border bg-card/70 text-foreground"
-                  }`}
+                className={`inline-flex max-w-[170px] items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                  selectedMember
+                    ? "border-emerald-500/35 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300"
+                    : "border-border/80 bg-card/80 text-foreground hover:bg-muted/60"
+                }`}
               >
-                <option value="all">All Members</option>
-                {members.map((member) => (
-                  <option key={member.id} value={member.id}>
-                    {member.name}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                {selectedMember ? (
+                  <Avatar
+                    name={selectedMember.name}
+                    avatar={selectedMember.avatar}
+                    size="xs"
+                    className="h-4 w-4 shrink-0 border-0"
+                  />
+                ) : (
+                  <Users className="h-3.5 w-3.5 shrink-0 text-emerald-600/85 dark:text-emerald-400/85" />
+                )}
+                <span className="truncate">
+                  {selectedMember ? selectedMember.name : "All Members"}
+                </span>
+                <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-70" />
+              </button>
+
+              {/* Category Picker Trigger */}
+              <button
+                type="button"
+                onClick={() => setPickerMode("category")}
+                aria-label="Filter by category"
+                className={`inline-flex max-w-[170px] items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                  selectedCategory
+                    ? "border-purple-500/35 bg-purple-500/12 text-purple-700 dark:text-purple-300"
+                    : "border-border/80 bg-card/80 text-foreground hover:bg-muted/60"
+                }`}
+              >
+                {selectedCategory ? (
+                  selectedCategory.icon ? (
+                    <span className="shrink-0 text-xs leading-none">
+                      {selectedCategory.icon}
+                    </span>
+                  ) : (
+                    <Tag className="h-3.5 w-3.5 shrink-0 text-purple-600/85 dark:text-purple-400/85" />
+                  )
+                ) : (
+                  <Tag className="h-3.5 w-3.5 shrink-0 text-purple-600/85 dark:text-purple-400/85" />
+                )}
+                <span className="truncate">
+                  {selectedCategory ? selectedCategory.label : "All Categories"}
+                </span>
+                <ChevronDown className="h-3.5 w-3.5 shrink-0 opacity-70" />
+              </button>
+
+              {/* Date Range Trigger */}
+              <button
+                type="button"
+                onClick={() => setRangeFilterMode("date")}
+                aria-label="Filter by date range"
+                className={`inline-flex max-w-[190px] items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                  hasDateFilter
+                    ? "border-blue-500/35 bg-blue-500/12 text-blue-700 dark:text-blue-300"
+                    : "border-border/80 bg-card/80 text-foreground hover:bg-muted/60"
+                }`}
+              >
+                <CalendarDays className="h-3.5 w-3.5 shrink-0 text-blue-600/85 dark:text-blue-400/85" />
+                <span className="truncate">{dateFilterLabel}</span>
+              </button>
+
+              {/* Amount Range Trigger */}
+              <button
+                type="button"
+                onClick={() => setRangeFilterMode("amount")}
+                aria-label="Filter by amount range"
+                className={`inline-flex max-w-[190px] items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                  hasAmountFilter
+                    ? "border-cyan-500/35 bg-cyan-500/12 text-cyan-700 dark:text-cyan-300"
+                    : "border-border/80 bg-card/80 text-foreground hover:bg-muted/60"
+                }`}
+              >
+                <IndianRupee className="h-3.5 w-3.5 shrink-0 text-cyan-600/85 dark:text-cyan-400/85" />
+                <span className="truncate">{amountFilterLabel}</span>
+              </button>
             </div>
 
-            <div className="relative">
-              <select
-                aria-label="Filter by category"
-                value={categoryFilter}
-                onChange={(e) => setCategoryFilter(e.target.value)}
-                className={`appearance-none rounded-xl border py-1.5 pr-8 pl-3 text-xs font-medium transition-colors focus:outline-none focus:ring-1 focus:ring-amber-500/40 ${categoryFilter !== "all"
-                    ? "border-amber-500/40 bg-amber-500/15 text-amber-700 dark:text-amber-300"
-                    : "border-border bg-card/70 text-foreground"
-                  }`}
-              >
-                <option value="all">All Categories</option>
-                {availableCategoryOptions.map((cat) => (
-                  <option key={cat.id} value={cat.id}>
-                    {cat.icon ? `${cat.icon} ${cat.label}` : cat.label}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-            </div>
+            {/* Active Secondary Filter Chips */}
+            {(selectedMonth !== "all" ||
+              selectedMember ||
+              selectedCategory ||
+              hasDateFilter ||
+              hasAmountFilter) && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                {selectedMonth !== "all" && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedMonth("all")}
+                    className="inline-flex items-center gap-1 rounded-full border border-sky-500/30 bg-sky-500/10 px-2.5 py-0.5 text-[11px] font-medium text-sky-700 dark:text-sky-300"
+                  >
+                    <span>{formatTransactionMonth(selectedMonth)}</span>
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
+                {selectedMember && (
+                  <button
+                    type="button"
+                    onClick={() => setMemberFilter("all")}
+                    className="inline-flex items-center gap-1 rounded-full border border-emerald-500/35 bg-emerald-500/12 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300"
+                  >
+                    <span>{selectedMember.name}</span>
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
+                {selectedCategory && (
+                  <button
+                    type="button"
+                    onClick={() => setCategoryFilter("all")}
+                    className="inline-flex items-center gap-1 rounded-full border border-purple-500/35 bg-purple-500/12 px-2.5 py-0.5 text-[11px] font-medium text-purple-700 dark:text-purple-300"
+                  >
+                    <span>
+                      {selectedCategory.icon
+                        ? `${selectedCategory.icon} ${selectedCategory.label}`
+                        : selectedCategory.label}
+                    </span>
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
+                {hasDateFilter && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFromDate("");
+                      setToDate("");
+                    }}
+                    className="inline-flex items-center gap-1 rounded-full border border-blue-500/30 bg-blue-500/10 px-2.5 py-0.5 text-[11px] font-medium text-blue-700 dark:text-blue-300"
+                  >
+                    <span>{dateFilterLabel}</span>
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
+                {hasAmountFilter && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMinAmountStr("");
+                      setMaxAmountStr("");
+                    }}
+                    className="inline-flex items-center gap-1 rounded-full border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-0.5 text-[11px] font-medium text-cyan-700 dark:text-cyan-300"
+                  >
+                    <span>{amountFilterLabel}</span>
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         </div>
       </header>
@@ -310,6 +529,15 @@ export function TransactionHistoryScreen({
             <p className="text-xs text-muted-foreground">
               Try adjusting your search or filter selections.
             </p>
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="mt-4 rounded-xl border border-border bg-muted/60 px-4 py-2 text-xs font-semibold text-foreground transition-colors hover:bg-muted"
+              >
+                Clear all filters
+              </button>
+            )}
           </div>
         ) : (
           <div className="space-y-4">
@@ -453,6 +681,39 @@ export function TransactionHistoryScreen({
         options={monthOptions}
         onSelect={setSelectedMonth}
         onClose={() => setShowMonthFilter(false)}
+      />
+
+      <HistoryFilterPickerSheet
+        isOpen={pickerMode !== null}
+        mode={pickerMode}
+        members={members}
+        categories={availableCategoryOptions}
+        memberCounts={memberCounts}
+        categoryCounts={categoryCounts}
+        totalCount={allEntries.length}
+        selectedMemberId={memberFilter}
+        selectedCategoryId={categoryFilter}
+        onSelectMember={setMemberFilter}
+        onSelectCategory={setCategoryFilter}
+        onClose={() => setPickerMode(null)}
+      />
+
+      <HistoryRangeFilterSheet
+        isOpen={rangeFilterMode !== null}
+        mode={rangeFilterMode}
+        fromDate={fromDate}
+        toDate={toDate}
+        minAmountStr={minAmountStr}
+        maxAmountStr={maxAmountStr}
+        onApplyDate={(nextFromDate, nextToDate) => {
+          setFromDate(nextFromDate);
+          setToDate(nextToDate);
+        }}
+        onApplyAmount={(nextMinStr, nextMaxStr) => {
+          setMinAmountStr(nextMinStr);
+          setMaxAmountStr(nextMaxStr);
+        }}
+        onClose={() => setRangeFilterMode(null)}
       />
     </div>
   );

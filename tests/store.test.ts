@@ -32,6 +32,8 @@ import {
   collectBookTransactions,
   filterBookTransactions,
   groupTransactionsByDate,
+  isValidAmountRange,
+  isValidDateRange,
 } from "../lib/history";
 import {
   formatStorageSize,
@@ -697,5 +699,138 @@ describe("global transaction history aggregation, filtering, and search", () => 
         categories,
       }).map((e) => e.transaction.id),
     ).toEqual(["t3"]);
+  });
+
+  it("supports optional date range, amount range, validation helpers, and combined AND filters", () => {
+    const decimalEntries = collectBookTransactions([
+      ...members,
+      {
+        id: "m3",
+        name: "Rahul",
+        transactions: [
+          {
+            id: "t4",
+            type: "lena" as const,
+            amount: 550.5,
+            description: "Team Dinner",
+            date: "2026-12-10T18:30:00.000Z",
+            category: "custom-dining",
+            categoryLabel: "Dining Out",
+          },
+          {
+            id: "t5",
+            type: "lena" as const,
+            amount: 2500,
+            description: "Flight Booking",
+            date: "2026-12-16T10:00:00.000Z",
+            category: "flight",
+          },
+        ],
+      },
+    ]);
+    const categories = [
+      ...getAllCategories(),
+      {
+        id: "custom-dining",
+        label: "Dining Out",
+        icon: "🍽️",
+        color: "bg-sky-500/15 text-sky-400 border-sky-500/30",
+        isCustom: true,
+      },
+    ];
+
+    // Range validation helpers
+    expect(isValidDateRange("2026-12-01", "2026-12-15")).toBe(true);
+    expect(isValidDateRange("2026-12-01", "")).toBe(true);
+    expect(isValidDateRange("", "2026-12-15")).toBe(true);
+    expect(isValidDateRange("2026-12-15", "2026-12-01")).toBe(false);
+
+    expect(isValidAmountRange(100, 2000)).toBe(true);
+    expect(isValidAmountRange(100, null)).toBe(true);
+    expect(isValidAmountRange(null, 2000)).toBe(true);
+    expect(isValidAmountRange(2000.01, 2000)).toBe(false);
+
+    // From Date only
+    expect(
+      filterBookTransactions(decimalEntries, {
+        month: "all",
+        type: "all",
+        memberId: "all",
+        categoryId: "all",
+        fromDate: "2026-12-01",
+        search: "",
+        categories,
+      }).map((e) => e.transaction.id),
+    ).toEqual(["t5", "t4"]);
+
+    // To Date only
+    expect(
+      filterBookTransactions(decimalEntries, {
+        month: "all",
+        type: "all",
+        memberId: "all",
+        categoryId: "all",
+        toDate: "2026-03-31",
+        search: "",
+        categories,
+      }).map((e) => e.transaction.id),
+    ).toEqual(["t2"]);
+
+    // Minimum amount only & Maximum amount only (decimal precision)
+    expect(
+      filterBookTransactions(decimalEntries, {
+        month: "all",
+        type: "all",
+        memberId: "all",
+        categoryId: "all",
+        minAmount: 550.5,
+        search: "",
+        categories,
+      }).map((e) => e.transaction.id),
+    ).toEqual(["t5", "t4", "t3", "t1"]);
+
+    expect(
+      filterBookTransactions(decimalEntries, {
+        month: "all",
+        type: "all",
+        memberId: "all",
+        categoryId: "all",
+        maxAmount: 550.5,
+        search: "",
+        categories,
+      }).map((e) => e.transaction.id),
+    ).toEqual(["t4", "t2"]);
+
+    // Combined AND across Month + Type + Member + Custom Category + Date Range + Amount Range + Search
+    expect(
+      filterBookTransactions(decimalEntries, {
+        month: "2026-12",
+        type: "lena",
+        memberId: "m3",
+        categoryId: "custom-dining",
+        fromDate: "2026-12-01",
+        toDate: "2026-12-15",
+        minAmount: 100,
+        maxAmount: 2000,
+        search: "Dinner",
+        categories,
+      }).map((e) => e.transaction.id),
+    ).toEqual(["t4"]);
+
+    // Non-matching AND combination yields empty list cleanly
+    expect(
+      filterBookTransactions(decimalEntries, {
+        month: "2026-12",
+        type: "dena",
+        memberId: "m3",
+        categoryId: "custom-dining",
+        fromDate: "2026-12-01",
+        toDate: "2026-12-15",
+        minAmount: 100,
+        maxAmount: 2000,
+        search: "Dinner",
+        categories,
+      }),
+    ).toEqual([]);
   });
 });

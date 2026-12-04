@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { useIsMobile } from "@/hooks/use-mobile";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { RefObject } from "react";
 
 interface SwipeToCloseOptions {
   isOpen: boolean;
@@ -7,34 +7,56 @@ interface SwipeToCloseOptions {
   threshold?: number;
   closeVelocity?: number;
   resetDelay?: number;
+  panelRef?: RefObject<HTMLElement | null>;
+  overlayRef?: RefObject<HTMLElement | null>;
 }
 
 export function useSwipeToClose({
   isOpen,
   onClose,
-  threshold = 110,
-  closeVelocity = 0.6,
-  resetDelay = 320,
+  threshold,
+  closeVelocity = 0.65,
+  resetDelay = 260,
+  panelRef,
+  overlayRef,
 }: SwipeToCloseOptions) {
-  const isMobile = useIsMobile();
   const [dragOffset, setDragOffset] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
+  const dragStartX = useRef(0);
   const dragStartY = useRef(0);
   const lastY = useRef(0);
   const lastTime = useRef(0);
   const velocity = useRef(0);
+  const isTracking = useRef(false);
+  const isVerticalDrag = useRef(false);
+  const dismissedBySwipe = useRef(false);
+  const panelHeightRef = useRef(360);
+  const currentOffsetRef = useRef(0);
+
+  const hasDomRefs = Boolean(panelRef);
+  const effectiveResetDelay = Math.max(resetDelay, 260);
 
   useEffect(() => {
     let timeoutId: number | undefined;
 
     if (!isOpen) {
+      isTracking.current = false;
+      isVerticalDrag.current = false;
       setIsDragging(false);
       velocity.current = 0;
-      timeoutId = window.setTimeout(() => {
-        setDragOffset(0);
-      }, resetDelay);
+
+      if (!hasDomRefs) {
+        timeoutId = window.setTimeout(() => {
+          currentOffsetRef.current = 0;
+          setDragOffset(0);
+        }, effectiveResetDelay);
+      }
     } else {
-      setDragOffset(0);
+      dismissedBySwipe.current = false;
+      currentOffsetRef.current = 0;
+      if (!hasDomRefs) {
+        setDragOffset(0);
+      }
     }
 
     return () => {
@@ -42,60 +64,148 @@ export function useSwipeToClose({
         window.clearTimeout(timeoutId);
       }
     };
-  }, [isOpen, resetDelay]);
+  }, [effectiveResetDelay, hasDomRefs, isOpen]);
 
   const handleDragStart = (e: React.TouchEvent<HTMLElement>) => {
-    if (!isMobile || !isOpen || e.touches.length !== 1) return;
-
-    const touchY = e.touches[0].clientY;
-    dragStartY.current = touchY;
-    lastY.current = touchY;
-    lastTime.current = performance.now();
-    velocity.current = 0;
-    setIsDragging(true);
-  };
-
-  const handleDragMove = (e: React.TouchEvent<HTMLElement>) => {
-    if (!isDragging) return;
-
-    const touchY = e.touches[0].clientY;
-    const delta = touchY - dragStartY.current;
-
-    if (delta <= 0) {
-      setDragOffset(0);
+    if (!isOpen || e.touches.length !== 1) return;
+    if (
+      e.target instanceof HTMLElement &&
+      e.target.closest("input, textarea, select")
+    ) {
       return;
     }
 
-    const now = performance.now();
-    const deltaTime = Math.max(now - lastTime.current, 1);
-    velocity.current = (touchY - lastY.current) / deltaTime;
-    lastY.current = touchY;
-    lastTime.current = now;
+    const touch = e.touches[0];
+    dragStartX.current = touch.clientX;
+    dragStartY.current = touch.clientY;
+    lastY.current = touch.clientY;
+    lastTime.current = performance.now();
+    velocity.current = 0;
+    currentOffsetRef.current = 0;
+    isTracking.current = true;
+    isVerticalDrag.current = false;
 
-    // Slight resistance keeps the drag feeling controlled near the bottom edge.
-    setDragOffset(delta * 0.92);
-    e.preventDefault();
+    const dialogEl =
+      panelRef?.current ??
+      (e.currentTarget.closest('[role="dialog"]') as HTMLElement | null);
+    if (dialogEl && dialogEl.offsetHeight > 0) {
+      panelHeightRef.current = dialogEl.offsetHeight;
+    }
   };
 
-  const handleDragEnd = () => {
-    if (!isDragging) return;
+  const handleDragMove = (e: React.TouchEvent<HTMLElement>) => {
+    if (!isTracking.current || !isOpen || e.touches.length !== 1) return;
 
-    setIsDragging(false);
+    const touch = e.touches[0];
+    const deltaX = touch.clientX - dragStartX.current;
+    const deltaY = touch.clientY - dragStartY.current;
+
+    if (!isVerticalDrag.current) {
+      if (Math.abs(deltaX) < 8 && Math.abs(deltaY) < 8) return;
+      if (Math.abs(deltaX) > Math.abs(deltaY) || deltaY <= 0) {
+        isTracking.current = false;
+        return;
+      }
+      isVerticalDrag.current = true;
+      if (!hasDomRefs) {
+        setIsDragging(true);
+      }
+    }
+
+    e.preventDefault();
+    e.stopPropagation();
+
+    const clamped = Math.max(0, deltaY);
+    const now = performance.now();
+    const deltaTime = now - lastTime.current;
+    if (deltaTime >= 4) {
+      const instantVelocity = (touch.clientY - lastY.current) / deltaTime;
+      velocity.current = velocity.current * 0.4 + instantVelocity * 0.6;
+      lastY.current = touch.clientY;
+      lastTime.current = now;
+    }
+
+    currentOffsetRef.current = clamped;
+
+    if (panelRef?.current) {
+      const fadeDistance = Math.max(200, panelHeightRef.current * 0.75);
+      panelRef.current.style.transition = "none";
+      panelRef.current.style.transform = `translate3d(0, ${clamped}px, 0)`;
+      if (overlayRef?.current) {
+        overlayRef.current.style.transition = "none";
+        overlayRef.current.style.opacity = String(
+          Math.max(0, 1 - clamped / fadeDistance),
+        );
+      }
+      return;
+    }
+
+    setDragOffset(clamped);
+  };
+
+  const handleDragEnd = (e: React.TouchEvent<HTMLElement>) => {
+    if (!isTracking.current) return;
+    isTracking.current = false;
+
+    if (!isVerticalDrag.current) return;
+    isVerticalDrag.current = false;
+    e.stopPropagation();
+
+    if (!hasDomRefs) {
+      setIsDragging(false);
+    }
+
+    const effectiveThreshold =
+      threshold ?? Math.min(180, Math.max(85, panelHeightRef.current * 0.28));
+    const offset = currentOffsetRef.current;
     const shouldClose =
-      dragOffset >= threshold || velocity.current >= closeVelocity;
+      offset >= effectiveThreshold ||
+      (offset >= 48 && velocity.current >= closeVelocity);
 
     if (shouldClose) {
+      dismissedBySwipe.current = true;
+      if (panelRef?.current) {
+        panelRef.current.style.transition =
+          "transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease";
+        panelRef.current.style.transform = "translate3d(0, 100%, 0)";
+        panelRef.current.style.opacity = "0";
+      }
+      if (overlayRef?.current) {
+        overlayRef.current.style.transition = "opacity 180ms ease";
+        overlayRef.current.style.opacity = "0";
+      }
       onClose();
+      return;
+    }
+
+    currentOffsetRef.current = 0;
+
+    if (panelRef?.current) {
+      panelRef.current.style.transition =
+        "transform 240ms cubic-bezier(0.22, 1, 0.36, 1)";
+      panelRef.current.style.transform = "translate3d(0, 0, 0)";
+      if (overlayRef?.current) {
+        overlayRef.current.style.transition = "opacity 200ms ease";
+        overlayRef.current.style.opacity = "1";
+      }
       return;
     }
 
     setDragOffset(0);
   };
 
+  const fadeDistance = Math.max(200, panelHeightRef.current * 0.75);
+  const consumeDismissedBySwipe = useCallback(() => {
+    const wasDismissed = dismissedBySwipe.current;
+    dismissedBySwipe.current = false;
+    return wasDismissed;
+  }, []);
+
   return {
     dragOffset,
     isDragging,
-    overlayOpacity: isMobile ? Math.max(0, 1 - dragOffset / 220) : 1,
+    consumeDismissedBySwipe,
+    overlayOpacity: Math.max(0, 1 - dragOffset / fadeDistance),
     dragHandlers: {
       onTouchStart: handleDragStart,
       onTouchMove: handleDragMove,

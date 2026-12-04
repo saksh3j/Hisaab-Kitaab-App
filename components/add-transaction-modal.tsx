@@ -151,25 +151,66 @@ export function AddTransactionModal({
   const [inlineCategoryError, setInlineCategoryError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const isSubmittingRef = useRef(false);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const overlayRef = useRef<HTMLDivElement>(null);
 
   const handleClose = () => {
-    if (isSubmittingRef.current) return;
+    if (!isOpen || isSubmittingRef.current) return;
     setShowMoveConfirm(false);
     setPendingMovePayload(null);
     onClose();
   };
 
-  useBackHandler(showMoveConfirm, () => {
+  useBackHandler(isOpen, handleClose);
+  useBackHandler(isOpen && showMoveConfirm, () => {
     if (!isSubmittingRef.current) setShowMoveConfirm(false);
   });
-  useBackHandler(isOpen && !showMoveConfirm, handleClose);
   const transition = useModalTransition(isOpen, 220);
   const moveConfirmTransition = useModalTransition(showMoveConfirm, 180);
   const swipe = useSwipeToClose({
     isOpen,
     onClose: handleClose,
-    resetDelay: 0,
+    panelRef,
+    overlayRef,
   });
+  const { consumeDismissedBySwipe } = swipe;
+
+  useEffect(() => {
+    if (!transition.isMounted) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [transition.isMounted]);
+
+  useEffect(() => {
+    if (!transition.isMounted) return;
+    const panel = panelRef.current;
+    const overlay = overlayRef.current;
+    if (!panel || !overlay) return;
+
+    if (transition.isVisible) {
+      overlay.style.transition = "opacity 180ms ease";
+      overlay.style.opacity = "1";
+      panel.style.transition =
+        "transform 220ms cubic-bezier(0.22,1,0.36,1), opacity 180ms ease";
+      panel.style.transform = "translate3d(0, 0, 0)";
+      panel.style.opacity = "1";
+      return;
+    }
+
+    if (consumeDismissedBySwipe()) {
+      return;
+    }
+
+    overlay.style.transition = "opacity 160ms ease";
+    overlay.style.opacity = "0";
+    panel.style.transition =
+      "transform 200ms cubic-bezier(0.22,1,0.36,1), opacity 160ms ease";
+    panel.style.transform = "translate3d(0, 40px, 0)";
+    panel.style.opacity = "0";
+  }, [consumeDismissedBySwipe, transition.isMounted, transition.isVisible]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -664,21 +705,6 @@ export function AddTransactionModal({
     onClose();
   };
 
-  const overlayStyle: React.CSSProperties = {
-    opacity: transition.isVisible ? swipe.overlayOpacity : 0,
-    transition: swipe.isDragging ? "none" : "opacity 160ms ease",
-  };
-
-  const panelStyle: React.CSSProperties = {
-    transform: `translate3d(0, ${swipe.dragOffset + (transition.isVisible ? 0 : 18)}px, 0)`,
-    opacity: transition.isVisible ? 1 : 0.98,
-    transition: swipe.isDragging
-      ? "none"
-      : "transform 220ms cubic-bezier(0.22,1,0.36,1), opacity 180ms ease",
-    willChange: "transform, opacity",
-    backfaceVisibility: "hidden",
-  };
-
   const displayError = submitError || splitError;
 
   const handleExecuteMove = () => {
@@ -729,16 +755,33 @@ export function AddTransactionModal({
   if (!transition.isMounted) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center">
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center"
+      onTouchStart={(e) => e.stopPropagation()}
+      onTouchMove={(e) => e.stopPropagation()}
+      onTouchEnd={(e) => e.stopPropagation()}
+      onTouchCancel={(e) => e.stopPropagation()}
+    >
       <div
-        className="absolute inset-0 bg-black/40 transition-opacity"
-        style={overlayStyle}
-        onClick={handleClose}
+        ref={overlayRef}
+        className="absolute inset-0 bg-black/40 touch-none"
+        style={{ opacity: 0 }}
+        onClick={() => {
+          if (isOpen) handleClose();
+        }}
       />
 
       <div
-        className="relative flex max-h-[92vh] w-full max-w-md flex-col overflow-hidden rounded-t-2xl bg-popover shadow-2xl safe-bottom"
-        style={panelStyle}
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        className="relative flex max-h-[92vh] max-h-[92dvh] w-full max-w-md flex-col overflow-hidden rounded-t-2xl bg-popover shadow-2xl safe-bottom"
+        style={{
+          transform: "translate3d(0, 40px, 0)",
+          opacity: 0,
+          willChange: "transform, opacity",
+          backfaceVisibility: "hidden",
+        }}
       >
         <div
           className="flex shrink-0 cursor-grab justify-center pt-3 pb-1 active:cursor-grabbing touch-none"
@@ -748,7 +791,7 @@ export function AddTransactionModal({
         </div>
 
         <div
-          className="flex shrink-0 items-center justify-between border-b border-border px-4 pt-4 pb-3"
+          className="flex shrink-0 items-center justify-between border-b border-border px-4 pt-4 pb-3 touch-none"
           {...swipe.dragHandlers}
         >
           <div className="flex items-center gap-2">
@@ -773,7 +816,9 @@ export function AddTransactionModal({
           </div>
           <button
             type="button"
+            onTouchStart={(e) => e.stopPropagation()}
             onClick={handleClose}
+            aria-label="Close transaction sheet"
             className="rounded-lg p-1.5 hover:bg-muted"
           >
             <X className="h-4 w-4 text-muted-foreground" />
@@ -784,7 +829,7 @@ export function AddTransactionModal({
           onSubmit={handleSubmit}
           className="flex min-h-0 flex-1 flex-col overflow-hidden"
         >
-          <div className="app-scrollbar flex-1 space-y-4 overflow-y-auto px-4 py-4 pr-3 sm:pr-4">
+          <div className="app-scrollbar overscroll-contain flex-1 space-y-4 overflow-y-auto px-4 py-4 pr-3 sm:pr-4">
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
