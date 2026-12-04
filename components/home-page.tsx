@@ -15,7 +15,6 @@ import {
   formatCurrency,
   formatSignedCurrency,
 } from "@/lib/store";
-import { Avatar } from "./avatar";
 import { MemberCard } from "./member-card";
 import { AddMemberModal } from "./add-member-modal";
 import { AddTransactionModal } from "./add-transaction-modal";
@@ -245,39 +244,17 @@ export function HomePage({
       onTouchCancel={handleEdgeTouchEnd}
     >
       {/* Header */}
-
-      <header className="sticky top-0 z-10 bg-background/80 backdrop-blur-md safe-top border-b border-border">
-        <div className="px-4 pt-6 pb-4 space-y-5">
-          {/* Hamburger + Greeting + Add Member */}
-          <div className="flex w-full items-center justify-between gap-2.5">
-            <div className="flex min-w-0 flex-1 items-center gap-2.5">
-              <button
-                type="button"
-                onClick={() => setShowSidebar(true)}
-                aria-label="Open menu"
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border/70 bg-card/80 text-foreground shadow-sm transition-all hover:bg-muted active:scale-95"
-              >
-                <Menu className="h-4 w-4" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setShowProfileModal(true)}
-                className="group inline-flex min-w-0 items-center gap-2 rounded-full border border-border/60 bg-card/70 py-1 pr-3 pl-1.5 text-left shadow-sm transition-colors hover:bg-muted/40 active:scale-[0.99]"
-              >
-                <Avatar name={userName} avatar={state.userAvatar} size="xs" />
-                <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-muted-foreground shrink-0">
-                  Welcome
-                </p>
-              </button>
-            </div>
-
+      <header className="bg-background safe-top border-b border-border">
+        <div className="px-4 pt-4 pb-3 space-y-3.5">
+          {/* Hamburger Menu */}
+          <div className="flex items-center">
             <button
-              onClick={() => setShowAddMember(true)}
-              className="flex shrink-0 items-center gap-1.5 px-3 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-bold shadow-md shadow-primary/10 active:scale-95 transition-all"
+              type="button"
+              onClick={() => setShowSidebar(true)}
+              aria-label="Open menu"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border/70 bg-card text-foreground shadow-sm transition-all hover:bg-muted active:scale-95"
             >
-              <UserPlus className="w-3.5 h-3.5" />
-              <span>Add</span>
+              <Menu className="h-4 w-4" />
             </button>
           </div>
 
@@ -299,16 +276,27 @@ export function HomePage({
             </button>
           </div>
 
-          {/* Search Bar - More compact */}
-          <div className="relative group">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground group-focus-within:text-primary transition-colors pointer-events-none" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search members..."
-              className="w-full pl-9 pr-3 py-2 bg-muted/50 border border-transparent rounded-xl text-xs font-medium placeholder:text-muted-foreground/60 focus:outline-none focus:bg-muted focus:border-border transition-all"
-            />
+          {/* Search Members + Compact Add Member */}
+          <div className="flex items-center gap-2">
+            <div className="relative flex-1 min-w-0 group">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground group-focus-within:text-primary transition-colors pointer-events-none" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search members..."
+                className="w-full pl-9 pr-3 py-2 bg-muted/50 border border-transparent rounded-xl text-xs font-medium placeholder:text-muted-foreground/60 focus:outline-none focus:bg-muted focus:border-border transition-all"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowAddMember(true)}
+              aria-label="Add member"
+              title="Add member"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm shadow-primary/10 transition-all hover:opacity-90 active:scale-95"
+            >
+              <UserPlus className="h-4 w-4" />
+            </button>
           </div>
         </div>
       </header>
