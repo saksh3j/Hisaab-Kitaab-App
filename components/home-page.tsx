@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useRef, useEffect } from "react";
+import { useState, useMemo, useRef } from "react";
 import { toast } from "sonner";
 import { AvatarData } from "@/lib/avatar";
 import {
@@ -14,17 +14,11 @@ import {
   calculateBalance,
   formatCurrency,
   formatSignedCurrency,
-  formatDate,
-  formatTransactionMonth,
-  getTransactionMonthKey,
-  isTransactionCleared,
-  resolveTransactionCategory,
 } from "@/lib/store";
 import { Avatar } from "./avatar";
 import { MemberCard } from "./member-card";
 import { AddMemberModal } from "./add-member-modal";
 import { AddTransactionModal } from "./add-transaction-modal";
-import { MonthFilterSheet } from "./month-filter-sheet";
 import { NavigationSidebar } from "./navigation-sidebar";
 import { ProfileModal } from "./profile-modal";
 import { useBackHandler } from "@/hooks/use-back-handler";
@@ -34,7 +28,6 @@ import {
   Search,
   UserPlus,
   Users,
-  Receipt,
   Wallet,
   ShoppingBag,
   BookOpen,
@@ -43,8 +36,6 @@ import {
   Trash2,
   X,
   Check,
-  ReceiptIndianRupee,
-  CalendarRange,
 } from "lucide-react";
 
 interface HomePageProps {
@@ -68,6 +59,7 @@ interface HomePageProps {
   onUpdateUserProfile: (name: string, avatar?: AvatarData) => void;
   onAddCategory: (label: string) => CategoryItem | null;
   onDeleteCategory: (categoryId: string) => boolean;
+  onOpenHistory: () => void;
   onRestoreState: (
     restoredState: AppState,
     restoredTheme?: ThemePreference,
@@ -90,6 +82,7 @@ export function HomePage({
   onUpdateUserProfile,
   onAddCategory,
   onDeleteCategory,
+  onOpenHistory,
   onRestoreState,
   onClearAllData,
 }: HomePageProps) {
@@ -99,16 +92,11 @@ export function HomePage({
   const [transactionMode, setTransactionMode] = useState<
     "payment" | "expense" | null
   >(null);
-  const [activeTab, setActiveTab] = useState<"members" | "transactions">(
-    "members",
-  );
   const [showBooks, setShowBooks] = useState(false);
   const [newBookName, setNewBookName] = useState("");
   const [editingBookId, setEditingBookId] = useState<string | null>(null);
   const [editingBookName, setEditingBookName] = useState("");
   const [bookToDelete, setBookToDelete] = useState<Book | null>(null);
-  const [showHistoryFilter, setShowHistoryFilter] = useState(false);
-  const [selectedHistoryMonth, setSelectedHistoryMonth] = useState("all");
   const [showSidebar, setShowSidebar] = useState(false);
   const [edgeDragOffset, setEdgeDragOffset] = useState<number | null>(null);
   const edgeSwipeActive = useRef(false);
@@ -127,9 +115,6 @@ export function HomePage({
     onClose: () => setShowBooks(false),
     resetDelay: 0,
   });
-
-  const tabSwipeStartX = useRef(0);
-  const tabSwipeStartY = useRef(0);
 
   const handleEdgeTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
     if (showSidebar || showBooks || showAddMember || transactionMode !== null || e.touches.length !== 1) {
@@ -203,61 +188,6 @@ export function HomePage({
     return { lena, dena, net: lena - dena };
   }, [members]);
 
-  const allTransactions = useMemo(() => {
-    const txns: Array<{
-      transaction: Member["transactions"][0];
-      memberName: string;
-    }> = [];
-    members.forEach((m) =>
-      m.transactions.forEach((t) =>
-        txns.push({ transaction: t, memberName: m.name }),
-      ),
-    );
-    return txns.sort(
-      (a, b) =>
-        new Date(b.transaction.date).getTime() -
-        new Date(a.transaction.date).getTime(),
-    );
-  }, [members]);
-
-  const historyMonthOptions = useMemo(() => {
-    const counts = new Map<string, number>();
-
-    allTransactions.forEach(({ transaction }) => {
-      const monthKey = getTransactionMonthKey(transaction.date);
-      counts.set(monthKey, (counts.get(monthKey) ?? 0) + 1);
-    });
-
-    return Array.from(counts.entries())
-      .sort(([a], [b]) => b.localeCompare(a))
-      .map(([key, count]) => ({
-        key,
-        label: formatTransactionMonth(key),
-        count,
-      }));
-  }, [allTransactions]);
-
-  const filteredHistoryTransactions = useMemo(() => {
-    if (selectedHistoryMonth === "all") return allTransactions;
-
-    return allTransactions.filter(
-      ({ transaction }) =>
-        getTransactionMonthKey(transaction.date) === selectedHistoryMonth,
-    );
-  }, [allTransactions, selectedHistoryMonth]);
-
-  useEffect(() => {
-    if (selectedHistoryMonth === "all") return;
-
-    const monthStillExists = historyMonthOptions.some(
-      (option) => option.key === selectedHistoryMonth,
-    );
-
-    if (!monthStillExists) {
-      setSelectedHistoryMonth("all");
-    }
-  }, [historyMonthOptions, selectedHistoryMonth]);
-
   const handleAddBook = () => {
     if (!newBookName.trim()) {
       toast.error("Book name is required.");
@@ -274,30 +204,6 @@ export function HomePage({
     }
     onRenameBook(bookId, editingBookName.trim());
     setEditingBookId(null);
-  };
-
-  const handleTabSwipeStart = (e: React.TouchEvent) => {
-    tabSwipeStartX.current = e.changedTouches[0].screenX;
-    tabSwipeStartY.current = e.changedTouches[0].screenY;
-  };
-
-  const handleTabSwipeEnd = (e: React.TouchEvent) => {
-    const deltaX = e.changedTouches[0].screenX - tabSwipeStartX.current;
-    const deltaY = e.changedTouches[0].screenY - tabSwipeStartY.current;
-
-    // Only react to mostly-horizontal swipes.
-    if (Math.abs(deltaX) < 50 || Math.abs(deltaX) <= Math.abs(deltaY)) {
-      return;
-    }
-
-    if (deltaX < 0 && activeTab === "transactions") {
-      setActiveTab("members");
-      return;
-    }
-
-    if (deltaX > 0 && activeTab === "members") {
-      setActiveTab("transactions");
-    }
   };
 
   const booksOverlayStyle: React.CSSProperties = {
@@ -412,32 +318,6 @@ export function HomePage({
             />
           </div>
         </div>
-
-        {/* Tabs */}
-        <div className="flex">
-          {(["members", "transactions"] as const).map((tab) => (
-            <button
-              key={tab}
-              onClick={() => setActiveTab(tab)}
-              className={`flex-1 py-2 text-xs font-bold flex items-center justify-center gap-1.5 border-b-2 transition-colors ${activeTab === tab
-                ? "border-primary text-primary"
-                : "border-transparent text-muted-foreground"
-                }`}
-            >
-              {tab === "members" ? (
-                <Users className="w-3 h-3" />
-              ) : (
-                <ReceiptIndianRupee className="w-3 h-3" />
-              )}
-              {tab === "members" ? "Members" : "History"}
-              {tab === "members" && members.length > 0 && (
-                <span className="text-[9px] bg-muted px-1.5 py-0.5 rounded-full text-muted-foreground">
-                  {members.length}
-                </span>
-              )}
-            </button>
-          ))}
-        </div>
       </header>
 
       {/* Summary strip - Compact */}
@@ -471,171 +351,52 @@ export function HomePage({
       </div>
 
       {/* Content */}
-      <div
-        className="flex-1 px-4 py-3"
-        onTouchStart={handleTabSwipeStart}
-        onTouchEnd={handleTabSwipeEnd}
-      >
-        {activeTab === "members" ? (
-          filteredMembers.length === 0 ? (
-            <div className="text-center py-16">
-              <div className="w-12 h-12 rounded-2xl bg-muted flex items-center justify-center mx-auto mb-3">
-                <Users className="w-6 h-6 text-muted-foreground" />
-              </div>
-              {members.length === 0 ? (
-                <>
-                  <p className="text-sm font-medium mb-1">No members yet</p>
-                  <p className="text-xs text-muted-foreground mb-4">
-                    Add someone to start
-                  </p>
-                  <button
-                    onClick={() => setShowAddMember(true)}
-                    className="px-4 py-2 bg-foreground text-background rounded-lg text-sm font-medium"
-                  >
-                    Add Member
-                  </button>
-                </>
-              ) : (
-                <>
-                  <p className="text-sm font-medium mb-1">No results</p>
-                  <p className="text-xs text-muted-foreground">
-                    Nothing matches &quot;{search}&quot;
-                  </p>
-                </>
-              )}
-            </div>
-          ) : (
-            <div className="space-y-2">
-              {filteredMembers
-                .sort(
-                  (a, b) =>
-                    Math.abs(calculateBalance(b)) -
-                    Math.abs(calculateBalance(a)),
-                )
-                .map((member) => (
-                  <MemberCard
-                    key={member.id}
-                    member={member}
-                    onClick={() => onSelectMember(member)}
-                  />
-                ))}
-            </div>
-          )
-        ) : allTransactions.length === 0 ? (
+      <div className="flex-1 px-4 py-3">
+        {filteredMembers.length === 0 ? (
           <div className="text-center py-16">
             <div className="w-12 h-12 rounded-2xl bg-muted flex items-center justify-center mx-auto mb-3">
-              <Receipt className="w-6 h-6 text-muted-foreground" />
+              <Users className="w-6 h-6 text-muted-foreground" />
             </div>
-            <p className="text-sm font-medium mb-1">No transactions yet</p>
-            <p className="text-xs text-muted-foreground">
-              Use Payment or Expense buttons above
-            </p>
-          </div>
-        ) : filteredHistoryTransactions.length === 0 ? (
-          <div className="text-center py-16">
-            <div className="w-12 h-12 rounded-2xl bg-muted flex items-center justify-center mx-auto mb-3">
-              <CalendarRange className="w-6 h-6 text-muted-foreground" />
-            </div>
-            <p className="text-sm font-medium mb-1">
-              No transactions in {formatTransactionMonth(selectedHistoryMonth)}
-            </p>
-            <p className="text-xs text-muted-foreground">
-              Dusra month select karo ya All Months dekh lo.
-            </p>
+            {members.length === 0 ? (
+              <>
+                <p className="text-sm font-medium mb-1">No members yet</p>
+                <p className="text-xs text-muted-foreground mb-4">
+                  Add someone to start
+                </p>
+                <button
+                  onClick={() => setShowAddMember(true)}
+                  className="px-4 py-2 bg-foreground text-background rounded-lg text-sm font-medium"
+                >
+                  Add Member
+                </button>
+              </>
+            ) : (
+              <>
+                <p className="text-sm font-medium mb-1">No results</p>
+                <p className="text-xs text-muted-foreground">
+                  Nothing matches &quot;{search}&quot;
+                </p>
+              </>
+            )}
           </div>
         ) : (
-          <div className="space-y-1.5">
-            {filteredHistoryTransactions.map(({ transaction, memberName }) => {
-              const cat = resolveTransactionCategory(transaction, categories);
-              const isCleared = isTransactionCleared(transaction);
-              return (
-                <div
-                  key={transaction.id}
-                  className={`flex items-center gap-3 rounded-xl border px-3 py-2.5 ${isCleared
-                    ? "border-success/20 bg-success/5"
-                    : "bg-card border-border"
-                    }`}
-                >
-                  <div
-                    className={`w-8 h-8 rounded-lg flex items-center justify-center text-sm shrink-0 ${cat
-                      ? cat.color
-                      : transaction.type === "lena"
-                        ? "bg-success/10 text-success"
-                        : "bg-danger/10 text-danger"
-                      }`}
-                  >
-                    {cat ? cat.icon : memberName.charAt(0).toUpperCase()}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <p
-                        className={`truncate text-sm font-medium ${isCleared ? "text-muted-foreground line-through" : ""
-                          }`}
-                      >
-                        {transaction.description}
-                      </p>
-                      {isCleared && (
-                        <span className="rounded-full border border-success/20 bg-success/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-success">
-                          Cleared
-                        </span>
-                      )}
-                      {cat && (
-                        <span
-                          className={`text-[10px] px-1.5 py-0.5 rounded ${cat.color} border`}
-                        >
-                          {cat.label}
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <p className="text-xs text-muted-foreground">
-                        {memberName}
-                      </p>
-                      <span className="text-[10px] text-muted-foreground">
-                        · {formatDate(transaction.date)}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="shrink-0 text-right">
-                    <p
-                      className={`text-sm font-bold font-mono tabular-nums ${isCleared
-                        ? "text-muted-foreground line-through"
-                        : transaction.type === "lena"
-                          ? "text-success"
-                          : "text-danger"
-                        }`}
-                    >
-                      {transaction.type === "lena" ? "+" : "-"}
-                      {formatCurrency(transaction.amount)}
-                    </p>
-                    {isCleared && (
-                      <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-wide text-success">
-                        cleared
-                      </p>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
+          <div className="space-y-2">
+            {filteredMembers
+              .sort(
+                (a, b) =>
+                  Math.abs(calculateBalance(b)) -
+                  Math.abs(calculateBalance(a)),
+              )
+              .map((member) => (
+                <MemberCard
+                  key={member.id}
+                  member={member}
+                  onClick={() => onSelectMember(member)}
+                />
+              ))}
           </div>
         )}
       </div>
-
-      {activeTab === "transactions" && allTransactions.length > 0 && (
-        <button
-          type="button"
-          onClick={() => setShowHistoryFilter(true)}
-          className="fixed right-4 z-20 inline-flex items-center gap-2 rounded-full border border-border/80 bg-popover/95 px-4 py-3 text-sm font-semibold text-foreground shadow-[0_18px_40px_-24px_rgba(15,23,42,0.55)] backdrop-blur"
-          style={{ bottom: "calc(env(safe-area-inset-bottom, 0px) + 1rem)" }}
-        >
-          <CalendarRange className="h-4 w-4 text-muted-foreground" />
-          <span>
-            {selectedHistoryMonth === "all"
-              ? "All Months"
-              : formatTransactionMonth(selectedHistoryMonth)}
-          </span>
-        </button>
-      )}
 
       {/* ── Books Drawer ────────────────────────────────────── */}
       {booksTransition.isMounted && (
@@ -814,16 +575,6 @@ export function HomePage({
         </div>
       )}
 
-      <MonthFilterSheet
-        isOpen={showHistoryFilter}
-        title="History Filter"
-        selectedKey={selectedHistoryMonth}
-        totalCount={allTransactions.length}
-        options={historyMonthOptions}
-        onSelect={setSelectedHistoryMonth}
-        onClose={() => setShowHistoryFilter(false)}
-      />
-
       {/* Modals */}
       <AddMemberModal
         isOpen={showAddMember}
@@ -857,6 +608,7 @@ export function HomePage({
         edgeDragOffset={edgeDragOffset}
         onClose={() => setShowSidebar(false)}
         onOpenBooks={() => setShowBooks(true)}
+        onOpenHistory={onOpenHistory}
         onOpenProfile={() => setShowProfileModal(true)}
         onAddCategory={onAddCategory}
         onDeleteCategory={onDeleteCategory}

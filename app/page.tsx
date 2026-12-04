@@ -5,6 +5,7 @@ import { useTheme } from "next-themes";
 import { toast } from "sonner";
 import { HomePage } from "@/components/home-page";
 import { MemberDetail } from "@/components/member-detail";
+import { TransactionHistoryScreen } from "@/components/transaction-history-screen";
 import { useBackHandler } from "@/hooks/use-back-handler";
 import { AvatarData } from "@/lib/avatar";
 import {
@@ -38,12 +39,16 @@ export default function App() {
   });
   const { setTheme } = useTheme();
   const [selectedMember, setSelectedMember] = useState<Member | null>(null);
+  const [showHistory, setShowHistory] = useState(false);
   const [isLoaded, setIsLoaded] = useState(false);
   const [nameInput, setNameInput] = useState("");
   const stateRef = useRef(state);
   const hasShownStorageError = useRef(false);
 
   useBackHandler(selectedMember !== null, () => setSelectedMember(null));
+  useBackHandler(showHistory && selectedMember === null, () =>
+    setShowHistory(false),
+  );
 
   useEffect(() => {
     const initialState = getInitialState();
@@ -723,6 +728,18 @@ export default function App() {
     );
   }
 
+  // ── Dedicated Transaction History ─────────────────────────
+  if (showHistory) {
+    return (
+      <TransactionHistoryScreen
+        activeBook={activeBook}
+        categories={allCategories}
+        onBack={() => setShowHistory(false)}
+        onSelectMember={(member) => setSelectedMember(member)}
+      />
+    );
+  }
+
   // ── Home ──────────────────────────────────────────────────
   return (
     <HomePage
@@ -740,6 +757,7 @@ export default function App() {
       onUpdateUserProfile={handleUpdateUserProfile}
       onAddCategory={handleAddCategory}
       onDeleteCategory={handleDeleteCategory}
+      onOpenHistory={() => setShowHistory(true)}
       onRestoreState={handleRestoreState}
       onClearAllData={handleClearAllData}
     />

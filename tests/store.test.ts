@@ -28,6 +28,11 @@ import {
   getNiceAvatarConfig,
 } from "../lib/avatar";
 import {
+  collectBookTransactions,
+  filterBookTransactions,
+  groupTransactionsByDate,
+} from "../lib/history";
+import {
   formatStorageSize,
   getAppDataStats,
   getBackupFileName,
@@ -531,5 +536,93 @@ describe("avatars and custom categories", () => {
       getAllCategories(afterDelete!),
     );
     expect(resolved?.label).toBe("Gym");
+  });
+});
+
+describe("global transaction history aggregation, filtering, and search", () => {
+  const members = [
+    {
+      id: "m1",
+      name: "Aman",
+      transactions: [
+        {
+          id: "t1",
+          type: "lena" as const,
+          amount: 7000,
+          description: "Laptop Repair",
+          date: "2026-04-02T10:00:00.000Z",
+          category: "shopping",
+        },
+        {
+          id: "t2",
+          type: "dena" as const,
+          amount: 250,
+          description: "Coffee",
+          date: "2026-03-20T09:00:00.000Z",
+          category: "food",
+        },
+      ],
+    },
+    {
+      id: "m2",
+      name: "Riya",
+      transactions: [
+        {
+          id: "t3",
+          type: "lena" as const,
+          amount: 1200,
+          description: "Train Ticket",
+          date: "2026-04-02T14:00:00.000Z",
+          category: "train",
+        },
+      ],
+    },
+  ];
+
+  it("collects and groups entries chronologically by date", () => {
+    const entries = collectBookTransactions(members);
+    expect(entries.map((e) => e.transaction.id)).toEqual(["t3", "t1", "t2"]);
+
+    const groups = groupTransactionsByDate(entries);
+    expect(groups).toHaveLength(2);
+    expect(groups[0].entries).toHaveLength(2);
+  });
+
+  it("filters by month, type, member, category, and universal amount/text search", () => {
+    const entries = collectBookTransactions(members);
+    const categories = getAllCategories();
+
+    expect(
+      filterBookTransactions(entries, {
+        month: "2026-04",
+        type: "lena",
+        memberId: "m1",
+        categoryId: "shopping",
+        search: "₹7,000",
+        categories,
+      }).map((e) => e.transaction.id),
+    ).toEqual(["t1"]);
+
+    expect(
+      filterBookTransactions(entries, {
+        month: "all",
+        type: "all",
+        memberId: "all",
+        categoryId: "all",
+        search: "7000",
+        categories,
+      }).map((e) => e.transaction.id),
+    ).toEqual(["t1"]);
+
+    expect(
+      filterBookTransactions(entries, {
+        month: "all",
+        type: "all",
+        memberId: "all",
+        categoryId: "all",
+        search: "riya",
+        categories,
+      }).map((e) => e.transaction.id),
+    ).toEqual(["t3"]);
   });
 });

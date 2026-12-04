@@ -17,6 +17,7 @@ import {
   Palette,
   Pencil,
   Plus,
+  ReceiptIndianRupee,
   Settings,
   Sun,
   Tag,
@@ -61,6 +62,7 @@ interface NavigationSidebarProps {
   edgeDragOffset: number | null;
   onClose: () => void;
   onOpenBooks: () => void;
+  onOpenHistory: () => void;
   onOpenProfile: () => void;
   onAddCategory: (label: string) => CategoryItem | null;
   onDeleteCategory: (categoryId: string) => boolean;
@@ -120,6 +122,7 @@ export function NavigationSidebar({
   edgeDragOffset,
   onClose,
   onOpenBooks,
+  onOpenHistory,
   onOpenProfile,
   onAddCategory,
   onDeleteCategory,
@@ -450,8 +453,26 @@ export function NavigationSidebar({
                   </button>
                 </div>
 
-                {/* Three Main Sidebar Buttons: Customization, Settings, About */}
-                <nav className="app-scrollbar flex-1 overflow-y-auto px-3 py-2">
+                {/* Main Sidebar Navigation */}
+                <nav className="app-scrollbar flex-1 space-y-2.5 overflow-y-auto px-3 py-2">
+                  {/* Independent Transaction History Navigation Item */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenHistory();
+                    }}
+                    className="flex w-full items-center gap-3 rounded-2xl border border-border bg-card/70 px-3.5 py-3 text-left transition-colors hover:bg-muted/50 active:bg-muted"
+                  >
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-sky-500/20 bg-sky-500/15 text-sky-600 dark:text-sky-400">
+                      <ReceiptIndianRupee className="h-4 w-4" />
+                    </div>
+                    <span className="flex-1 text-sm font-medium text-foreground">
+                      Transaction History
+                    </span>
+                    <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+                  </button>
+
                   <div className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-card/70">
                     <button
                       type="button"
