@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useMemo, useRef } from "react";
-import Image from "next/image";
 import { toast } from "sonner";
 import { AvatarData } from "@/lib/avatar";
 import {
@@ -15,6 +14,7 @@ import {
   calculateBalance,
   formatCurrency,
   formatSignedCurrency,
+  getFirstName,
 } from "@/lib/store";
 import { MemberCard } from "./member-card";
 import { AddMemberModal } from "./add-member-modal";
@@ -172,6 +172,8 @@ export function HomePage({
     }
   };
 
+  const firstName = getFirstName(userName);
+
   const members = activeBook.members;
 
   const filteredMembers = useMemo(() => {
@@ -255,7 +257,7 @@ export function HomePage({
       <header className="bg-background border-b border-border">
         {/* Top Branded Header Bar */}
         <div className="safe-top border-b border-emerald-600/15 bg-gradient-to-r from-card via-emerald-50/75 to-emerald-100/45 dark:border-emerald-500/15 dark:from-[#141615] dark:via-[#111d17] dark:to-[#0c261b]">
-          <div className="flex items-center gap-3 px-4 py-3">
+          <div className="flex items-center gap-3.5 px-5 py-4 sm:gap-4 sm:px-6">
             <button
               type="button"
               onClick={() => setShowSidebar(true)}
@@ -265,15 +267,13 @@ export function HomePage({
               <Menu className="h-4 w-4" />
             </button>
 
-            <div className="flex min-w-0 items-center gap-2.5">
-              <div className="min-w-0">
-                <h1 className="truncate text-sm font-bold tracking-tight text-foreground sm:text-base">
-                  Hisaab Kitaab
-                </h1>
-                <p className="truncate text-[11px] font-medium text-emerald-700/85 dark:text-emerald-300/80">
-                  Your hisaab, sorted. ✨
-                </p>
-              </div>
+            <div className="min-w-0">
+              <h1 className="truncate text-sm font-bold leading-tight tracking-tight text-foreground sm:text-base">
+                Hi, {firstName} 👋
+              </h1>
+              <p className="mt-0.5 truncate text-[11px] font-medium leading-tight text-emerald-700/85 dark:text-emerald-300/80">
+                Your hisaab, sorted. ✨
+              </p>
             </div>
           </div>
         </div>

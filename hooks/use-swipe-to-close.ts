@@ -5,7 +5,15 @@ interface SwipeToCloseOptions {
   isOpen: boolean;
   onClose: () => void;
   threshold?: number;
+  thresholdRatio?: number;
+  minThreshold?: number;
+  maxThreshold?: number;
   closeVelocity?: number;
+  minFlickDistance?: number;
+  staleVelocityMs?: number;
+  dismissDuration?: number;
+  snapBackDuration?: number;
+  fadeOnSwipeDismiss?: boolean;
   resetDelay?: number;
   panelRef?: RefObject<HTMLElement | null>;
   overlayRef?: RefObject<HTMLElement | null>;
@@ -15,7 +23,15 @@ export function useSwipeToClose({
   isOpen,
   onClose,
   threshold,
+  thresholdRatio = 0.28,
+  minThreshold = 85,
+  maxThreshold = 180,
   closeVelocity = 0.65,
+  minFlickDistance = 48,
+  staleVelocityMs,
+  dismissDuration = 220,
+  snapBackDuration = 240,
+  fadeOnSwipeDismiss = true,
   resetDelay = 260,
   panelRef,
   overlayRef,
@@ -156,22 +172,35 @@ export function useSwipeToClose({
     }
 
     const effectiveThreshold =
-      threshold ?? Math.min(180, Math.max(85, panelHeightRef.current * 0.28));
+      threshold ??
+      Math.min(
+        maxThreshold,
+        Math.max(minThreshold, panelHeightRef.current * thresholdRatio),
+      );
     const offset = currentOffsetRef.current;
+    const isVelocityFresh =
+      staleVelocityMs === undefined ||
+      performance.now() - lastTime.current <= staleVelocityMs;
+    const effectiveVelocity = isVelocityFresh ? velocity.current : 0;
     const shouldClose =
       offset >= effectiveThreshold ||
-      (offset >= 48 && velocity.current >= closeVelocity);
+      (offset >= minFlickDistance && effectiveVelocity >= closeVelocity);
 
     if (shouldClose) {
       dismissedBySwipe.current = true;
       if (panelRef?.current) {
-        panelRef.current.style.transition =
-          "transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease";
+        const overlayFadeMs = Math.max(180, dismissDuration - 40);
+        panelRef.current.style.transition = fadeOnSwipeDismiss
+          ? `transform ${dismissDuration}ms cubic-bezier(0.22, 1, 0.36, 1), opacity ${overlayFadeMs}ms ease`
+          : `transform ${dismissDuration}ms cubic-bezier(0.22, 1, 0.36, 1)`;
         panelRef.current.style.transform = "translate3d(0, 100%, 0)";
-        panelRef.current.style.opacity = "0";
+        if (fadeOnSwipeDismiss) {
+          panelRef.current.style.opacity = "0";
+        }
       }
       if (overlayRef?.current) {
-        overlayRef.current.style.transition = "opacity 180ms ease";
+        const overlayFadeMs = Math.max(180, dismissDuration - 40);
+        overlayRef.current.style.transition = `opacity ${overlayFadeMs}ms ease-out`;
         overlayRef.current.style.opacity = "0";
       }
       onClose();
@@ -181,11 +210,11 @@ export function useSwipeToClose({
     currentOffsetRef.current = 0;
 
     if (panelRef?.current) {
-      panelRef.current.style.transition =
-        "transform 240ms cubic-bezier(0.22, 1, 0.36, 1)";
+      panelRef.current.style.transition = `transform ${snapBackDuration}ms cubic-bezier(0.22, 1, 0.36, 1)`;
       panelRef.current.style.transform = "translate3d(0, 0, 0)";
       if (overlayRef?.current) {
-        overlayRef.current.style.transition = "opacity 200ms ease";
+        const snapOverlayMs = Math.max(180, snapBackDuration - 40);
+        overlayRef.current.style.transition = `opacity ${snapOverlayMs}ms ease-out`;
         overlayRef.current.style.opacity = "1";
       }
       return;

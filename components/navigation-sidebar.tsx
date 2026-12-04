@@ -29,6 +29,7 @@ import {
   AppState,
   CategoryItem,
   ThemePreference,
+  getFirstName,
   parseBackupWithPreferences,
 } from "@/lib/store";
 import { Avatar } from "@/components/avatar";
@@ -436,7 +437,7 @@ export function NavigationSidebar({
 
                     <div className="min-w-0">
                       <p className="truncate text-sm font-bold text-foreground">
-                        Hi, {userName} 👋
+                        Hi, {getFirstName(userName)} 👋
                       </p>
                     </div>
                   </div>

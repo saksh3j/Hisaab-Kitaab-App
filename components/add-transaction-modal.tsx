@@ -165,13 +165,27 @@ export function AddTransactionModal({
   useBackHandler(isOpen && showMoveConfirm, () => {
     if (!isSubmittingRef.current) setShowMoveConfirm(false);
   });
-  const transition = useModalTransition(isOpen, 220);
+  const isPaymentSheet = !isEditMode && displayMode === "payment";
+  const transition = useModalTransition(isOpen, isPaymentSheet ? 300 : 220);
   const moveConfirmTransition = useModalTransition(showMoveConfirm, 180);
   const swipe = useSwipeToClose({
     isOpen,
     onClose: handleClose,
     panelRef,
     overlayRef,
+    ...(isPaymentSheet
+      ? {
+          thresholdRatio: 0.34,
+          minThreshold: 105,
+          maxThreshold: 200,
+          minFlickDistance: 75,
+          closeVelocity: 0.72,
+          staleVelocityMs: 90,
+          dismissDuration: 300,
+          snapBackDuration: 280,
+          fadeOnSwipeDismiss: false,
+        }
+      : {}),
   });
   const { consumeDismissedBySwipe } = swipe;
 

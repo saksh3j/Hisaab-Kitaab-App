@@ -13,6 +13,7 @@ import {
   deleteCustomCategory,
   formatDate,
   getAllCategories,
+  getFirstName,
   migrateState,
   moveMemberTransaction,
   parseBackup,
@@ -486,6 +487,11 @@ describe("avatars and custom categories", () => {
     expect(restored?.books[0].members[0].avatar).toEqual(
       stateWithAvatars.books[0].members[0].avatar,
     );
+
+    expect(getFirstName("Saksham Jain")).toBe("Saksham");
+    expect(getFirstName("  Priya   Sharma ")).toBe("Priya");
+    expect(getFirstName("")).toBe("there");
+    expect(getFirstName(undefined)).toBe("there");
   });
 
   it("adds and deletes custom and default categories while protecting Other, emojis, and historical labels", () => {

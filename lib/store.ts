@@ -549,6 +549,13 @@ export function formatSignedCurrency(amount: number): string {
   return sign + formatCurrency(roundedAmount);
 }
 
+/** Extracts the user's first name for compact header greetings while leaving full names intact. */
+export function getFirstName(fullName?: string, fallback = "there"): string {
+  const trimmed = fullName?.trim();
+  if (!trimmed) return fallback;
+  return trimmed.split(/\s+/)[0] || fallback;
+}
+
 const DATE_ONLY_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
 function parseTransactionDate(dateStr: string): Date {
