@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { AvatarData } from "@/lib/avatar";
 import { Avatar } from "@/components/avatar";
-import { CategoryEmojiPicker } from "@/components/category-emoji-picker";
+import { CategoryEmojiInput } from "@/components/category-emoji-input";
 import {
   Member,
   CategoryItem,
@@ -147,7 +147,7 @@ export function AddTransactionModal({
   const [submitError, setSubmitError] = useState("");
   const [showInlineCategory, setShowInlineCategory] = useState(false);
   const [inlineCategoryName, setInlineCategoryName] = useState("");
-  const [inlineCategoryEmoji, setInlineCategoryEmoji] = useState("🏷️");
+  const [inlineCategoryEmoji, setInlineCategoryEmoji] = useState("");
   const [inlineCategoryError, setInlineCategoryError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const isSubmittingRef = useRef(false);
@@ -180,7 +180,7 @@ export function AddTransactionModal({
     setPendingMovePayload(null);
     setShowInlineCategory(false);
     setInlineCategoryName("");
-    setInlineCategoryEmoji("🏷️");
+    setInlineCategoryEmoji("");
     setInlineCategoryError("");
 
     if (editTransaction) {
@@ -720,7 +720,7 @@ export function AddTransactionModal({
 
     setCategory(created.id);
     setInlineCategoryName("");
-    setInlineCategoryEmoji("🏷️");
+    setInlineCategoryEmoji("");
     setInlineCategoryError("");
     setShowInlineCategory(false);
     setSubmitError("");
@@ -881,12 +881,6 @@ export function AddTransactionModal({
               {showInlineCategory && (
                 <div className="mb-2.5 space-y-2 rounded-xl border border-border bg-muted/30 p-2.5">
                   <div className="flex items-center gap-2">
-                    <span
-                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border bg-background text-sm"
-                      aria-hidden="true"
-                    >
-                      {inlineCategoryEmoji}
-                    </span>
                     <input
                       type="text"
                       value={inlineCategoryName}
@@ -916,7 +910,7 @@ export function AddTransactionModal({
                       onClick={() => {
                         setShowInlineCategory(false);
                         setInlineCategoryName("");
-                        setInlineCategoryEmoji("🏷️");
+                        setInlineCategoryEmoji("");
                         setInlineCategoryError("");
                       }}
                       className="shrink-0 rounded-lg bg-muted px-2.5 py-1.5 text-xs text-foreground"
@@ -924,9 +918,11 @@ export function AddTransactionModal({
                       Cancel
                     </button>
                   </div>
-                  <CategoryEmojiPicker
+                  <CategoryEmojiInput
                     value={inlineCategoryEmoji}
                     onChange={setInlineCategoryEmoji}
+                    onSubmitEnter={handleInlineCategorySave}
+                    compact
                   />
                   {inlineCategoryError && (
                     <p className="text-[11px] text-danger">
@@ -951,7 +947,7 @@ export function AddTransactionModal({
                         : "border-transparent bg-muted/50 text-muted-foreground hover:bg-muted"
                     }`}
                   >
-                    <span>{cat.icon}</span>
+                    {cat.icon && <span>{cat.icon}</span>}
                     <span>{cat.label}</span>
                   </button>
                 ))}
@@ -961,7 +957,7 @@ export function AddTransactionModal({
                     onClick={() => {
                       setShowInlineCategory((prev) => !prev);
                       setInlineCategoryName("");
-                      setInlineCategoryEmoji("🏷️");
+                      setInlineCategoryEmoji("");
                       setInlineCategoryError("");
                     }}
                     aria-label="Add custom category"

@@ -279,7 +279,7 @@ export function TransactionHistoryScreen({
                 <option value="all">All Categories</option>
                 {availableCategoryOptions.map((cat) => (
                   <option key={cat.id} value={cat.id}>
-                    {cat.icon} {cat.label}
+                    {cat.icon ? `${cat.icon} ${cat.label}` : cat.label}
                   </option>
                 ))}
               </select>
@@ -359,7 +359,7 @@ export function TransactionHistoryScreen({
                                 : "bg-danger/10 text-danger"
                             }`}
                         >
-                          {cat ? (
+                          {cat?.icon ? (
                             cat.icon
                           ) : isLena ? (
                             <ArrowDownLeft className="h-4 w-4 text-success" />

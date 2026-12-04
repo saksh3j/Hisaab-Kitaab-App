@@ -32,7 +32,7 @@ import {
   parseBackupWithPreferences,
 } from "@/lib/store";
 import { Avatar } from "@/components/avatar";
-import { CategoryEmojiPicker } from "@/components/category-emoji-picker";
+import { CategoryEmojiInput } from "@/components/category-emoji-input";
 import {
   AppDataStats,
   downloadBackup,
@@ -134,7 +134,7 @@ export function NavigationSidebar({
   const [mounted, setMounted] = useState(false);
   const [viewStack, setViewStack] = useState<SidebarView[]>(["root"]);
   const [newCategoryName, setNewCategoryName] = useState("");
-  const [newCategoryEmoji, setNewCategoryEmoji] = useState("🏷️");
+  const [newCategoryEmoji, setNewCategoryEmoji] = useState("");
   const [categoryError, setCategoryError] = useState("");
   const [categoryToDelete, setCategoryToDelete] = useState<CategoryItem | null>(
     null,
@@ -158,7 +158,7 @@ export function NavigationSidebar({
       setViewStack(["root"]);
       setRestoreError("");
       setNewCategoryName("");
-      setNewCategoryEmoji("🏷️");
+      setNewCategoryEmoji("");
       setCategoryError("");
       setCategoryToDelete(null);
     }
@@ -609,7 +609,7 @@ export function NavigationSidebar({
                         onClick={() => {
                           setCategoryError("");
                           setNewCategoryName("");
-                          setNewCategoryEmoji("🏷️");
+                          setNewCategoryEmoji("");
                           pushView("categories");
                         }}
                         className="flex w-full items-center gap-3 px-3.5 py-3 text-left transition-colors hover:bg-muted/40 active:bg-muted/60"
@@ -649,18 +649,12 @@ export function NavigationSidebar({
                             return;
                           }
                           setNewCategoryName("");
-                          setNewCategoryEmoji("🏷️");
+                          setNewCategoryEmoji("");
                           setCategoryError("");
                         }}
                         className="space-y-2.5 rounded-2xl border border-border bg-muted/20 p-3"
                       >
                         <div className="flex items-center gap-2">
-                          <span
-                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border bg-background text-base"
-                            aria-hidden="true"
-                          >
-                            {newCategoryEmoji}
-                          </span>
                           <input
                             type="text"
                             value={newCategoryName}
@@ -679,9 +673,12 @@ export function NavigationSidebar({
                             <span>Add</span>
                           </button>
                         </div>
-                        <CategoryEmojiPicker
+                        <CategoryEmojiInput
                           value={newCategoryEmoji}
-                          onChange={setNewCategoryEmoji}
+                          onChange={(emoji) => {
+                            setNewCategoryEmoji(emoji);
+                            setCategoryError("");
+                          }}
                         />
                         {categoryError && (
                           <p className="text-[11px] text-danger">
@@ -704,7 +701,9 @@ export function NavigationSidebar({
                                   className="flex items-center justify-between gap-2 px-3 py-2.5"
                                 >
                                   <div className="flex min-w-0 items-center gap-2">
-                                    <span className="text-sm">{cat.icon}</span>
+                                    {cat.icon && (
+                                      <span className="text-sm">{cat.icon}</span>
+                                    )}
                                     <span className="truncate text-xs font-medium text-foreground">
                                       {cat.label}
                                     </span>
@@ -736,7 +735,9 @@ export function NavigationSidebar({
                                 className="flex items-center justify-between gap-2 px-3 py-2"
                               >
                                 <div className="flex min-w-0 items-center gap-2">
-                                  <span className="text-sm">{cat.icon}</span>
+                                  {cat.icon && (
+                                    <span className="text-sm">{cat.icon}</span>
+                                  )}
                                   <span className="truncate text-xs font-medium text-foreground">
                                     {cat.label}
                                   </span>

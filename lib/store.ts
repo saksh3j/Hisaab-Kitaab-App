@@ -723,7 +723,7 @@ export function resolveTransactionCategory(
   return {
     id: transaction.category,
     label: fallbackLabel,
-    icon: transaction.categoryIcon?.trim() || "🏷️",
+    icon: transaction.categoryIcon?.trim() || "",
     color: "bg-neutral-500/15 text-neutral-400 border-neutral-500/30",
     isCustom: true,
   };
@@ -732,7 +732,7 @@ export function resolveTransactionCategory(
 export function addCustomCategory(
   state: AppState,
   rawLabel: string,
-  icon = "🏷️",
+  icon = "",
 ): { ok: true; state: AppState; category: CategoryItem } | { ok: false; error: string } {
   const trimmedLabel = rawLabel.trim();
   if (!trimmedLabel) {
@@ -759,7 +759,7 @@ export function addCustomCategory(
   const newCategory: CategoryItem = {
     id: `custom-${slug}-${generateId().slice(-4)}`,
     label: trimmedLabel,
-    icon: icon.trim() || "🏷️",
+    icon: icon.trim(),
     color,
     isCustom: true,
   };

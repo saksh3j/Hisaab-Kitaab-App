@@ -1763,7 +1763,7 @@ function TransactionItem({
           cat ? cat.color : isLena ? "bg-success/10" : "bg-danger/10"
         }`}
       >
-        {cat ? (
+        {cat?.icon ? (
           cat.icon
         ) : isLena ? (
           <ArrowDownLeft className="w-3.5 h-3.5 text-success" />

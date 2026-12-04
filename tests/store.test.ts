@@ -495,7 +495,23 @@ describe("avatars and custom categories", () => {
     if (!added.ok) return;
     expect(added.category.icon).toBe("🏋️");
 
+    // Supports multi-code-point ZWJ emojis and optional/blank emoji input
+    const multiCodePoint = addCustomCategory(added.state, "Family", "👨‍👩‍👧‍👦");
+    expect(multiCodePoint.ok).toBe(true);
+    if (!multiCodePoint.ok) return;
+    expect(multiCodePoint.category.icon).toBe("👨‍👩‍👧‍👦");
+
+    const optionalEmpty = addCustomCategory(multiCodePoint.state, "Misc", "");
+    expect(optionalEmpty.ok).toBe(true);
+    if (!optionalEmpty.ok) return;
+    expect(optionalEmpty.category.icon).toBe("");
+
     expect(addCustomCategory(added.state, "gym").ok).toBe(false);
+    expect(
+      getAllCategories(optionalEmpty.state).some(
+        (c) => c.label === "Family" && c.icon === "👨‍👩‍👧‍👦",
+      ),
+    ).toBe(true);
     expect(
       getAllCategories(added.state).some(
         (c) => c.label === "Gym" && c.icon === "🏋️",
