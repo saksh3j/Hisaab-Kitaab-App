@@ -61,7 +61,7 @@ interface NavigationSidebarProps {
   onClearAllData: () => void;
 }
 
-const APP_VERSION = "0.1.0";
+const APP_VERSION = "1.1";
 const DRAWER_MAX_WIDTH = 300;
 const CLOSE_THRESHOLD = 85;
 const CLOSE_VELOCITY = 0.45;
@@ -397,9 +397,11 @@ export function NavigationSidebar({
                       onClose();
                       onOpenBooks();
                     }}
-                    className="flex w-full items-center gap-2.5 rounded-xl border border-border/70 bg-muted/40 px-3 py-2.5 text-left transition-colors hover:bg-muted/70 active:scale-[0.99]"
+                    className="flex w-full items-center gap-2.5 rounded-xl border border-emerald-500/25 bg-emerald-500/5 px-3 py-2.5 text-left transition-colors hover:bg-emerald-500/10 active:scale-[0.99]"
                   >
-                    <BookOpen className="h-4 w-4 shrink-0 text-primary" />
+                    <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                      <BookOpen className="h-4 w-4" />
+                    </div>
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-xs font-semibold text-foreground">
                         {activeBookName}
@@ -420,13 +422,13 @@ export function NavigationSidebar({
                       onClick={() => pushView("customization")}
                       className="flex w-full items-center gap-3 px-3.5 py-3 text-left transition-colors hover:bg-muted/50 active:bg-muted"
                     >
-                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-foreground">
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-emerald-500/20 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
                         <Palette className="h-4 w-4" />
                       </div>
                       <span className="flex-1 text-sm font-medium text-foreground">
                         Customization
                       </span>
-                      <span className="text-xs font-medium text-muted-foreground">
+                      <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
                         {currentThemeLabel}
                       </span>
                       <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
@@ -437,7 +439,7 @@ export function NavigationSidebar({
                       onClick={() => pushView("settings")}
                       className="flex w-full items-center gap-3 px-3.5 py-3 text-left transition-colors hover:bg-muted/50 active:bg-muted"
                     >
-                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-foreground">
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-indigo-500/20 bg-indigo-500/15 text-indigo-600 dark:text-indigo-400">
                         <Settings className="h-4 w-4" />
                       </div>
                       <span className="flex-1 text-sm font-medium text-foreground">
@@ -451,7 +453,7 @@ export function NavigationSidebar({
                       onClick={() => pushView("about")}
                       className="flex w-full items-center gap-3 px-3.5 py-3 text-left transition-colors hover:bg-muted/50 active:bg-muted"
                     >
-                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-foreground">
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-amber-500/20 bg-amber-500/15 text-amber-600 dark:text-amber-400">
                         <Info className="h-4 w-4" />
                       </div>
                       <span className="flex-1 text-sm font-medium text-foreground">
@@ -503,7 +505,7 @@ export function NavigationSidebar({
                         onClick={() => pushView("theme")}
                         className="flex w-full items-center gap-3 px-3.5 py-3 text-left transition-colors hover:bg-muted/40 active:bg-muted/60"
                       >
-                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-foreground">
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-emerald-500/20 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
                           {mounted && resolvedTheme === "dark" ? (
                             <Moon className="h-4 w-4" />
                           ) : (
@@ -513,7 +515,7 @@ export function NavigationSidebar({
                         <span className="flex-1 text-sm font-medium text-foreground">
                           App Theme
                         </span>
-                        <span className="text-xs font-medium text-muted-foreground">
+                        <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
                           {currentThemeLabel}
                         </span>
                         <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
@@ -544,18 +546,24 @@ export function NavigationSidebar({
                             }}
                             className={`flex w-full items-center justify-between rounded-2xl border px-4 py-3 text-left transition-colors ${
                               isSelected
-                                ? "border-foreground/25 bg-foreground/5"
+                                ? "border-emerald-500/40 bg-emerald-500/10"
                                 : "border-border bg-background hover:bg-muted/40"
                             }`}
                           >
                             <div className="flex items-center gap-3">
-                              <Icon className="h-4 w-4 text-muted-foreground" />
+                              <Icon
+                                className={`h-4 w-4 ${
+                                  option.id === "light"
+                                    ? "text-amber-500"
+                                    : "text-indigo-500 dark:text-indigo-400"
+                                }`}
+                              />
                               <span className="text-sm font-medium text-foreground">
                                 {option.label}
                               </span>
                             </div>
                             {isSelected && (
-                              <Check className="h-4 w-4 text-foreground" />
+                              <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
                             )}
                           </button>
                         );
@@ -570,7 +578,7 @@ export function NavigationSidebar({
                         onClick={() => pushView("backup")}
                         className="flex w-full items-center gap-3 px-3.5 py-3 text-left transition-colors hover:bg-muted/40 active:bg-muted/60"
                       >
-                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-foreground">
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-sky-500/20 bg-sky-500/15 text-sky-600 dark:text-sky-400">
                           <Download className="h-4 w-4" />
                         </div>
                         <span className="flex-1 text-sm font-medium text-foreground">
@@ -584,13 +592,13 @@ export function NavigationSidebar({
                         onClick={() => pushView("storage")}
                         className="flex w-full items-center gap-3 px-3.5 py-3 text-left transition-colors hover:bg-muted/40 active:bg-muted/60"
                       >
-                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-foreground">
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-indigo-500/20 bg-indigo-500/15 text-indigo-600 dark:text-indigo-400">
                           <HardDrive className="h-4 w-4" />
                         </div>
                         <span className="flex-1 text-sm font-medium text-foreground">
                           Manage Storage
                         </span>
-                        <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                        <span className="rounded-full bg-indigo-500/10 px-2 py-0.5 font-mono text-[11px] font-medium text-indigo-700 tabular-nums dark:text-indigo-300">
                           {storageSizeLabel}
                         </span>
                         <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
@@ -600,8 +608,8 @@ export function NavigationSidebar({
 
                   {currentView === "backup" && (
                     <div className="space-y-3">
-                      <div className="rounded-2xl border border-border bg-muted/30 px-3.5 py-3">
-                        <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                      <div className="rounded-2xl border border-sky-500/20 bg-sky-500/5 px-3.5 py-3">
+                        <p className="text-[11px] font-medium uppercase tracking-wider text-sky-700 dark:text-sky-300">
                           Current Ledger Snapshot
                         </p>
                         <p className="mt-1 text-xs font-medium text-foreground">
@@ -626,9 +634,9 @@ export function NavigationSidebar({
                           downloadBackup(state);
                           toast.success("Backup downloaded.");
                         }}
-                        className="flex w-full items-center gap-3 rounded-2xl border border-border bg-background px-3.5 py-3 text-left transition-colors hover:bg-muted/40 active:scale-[0.99]"
+                        className="flex w-full items-center gap-3 rounded-2xl border border-border bg-background px-3.5 py-3 text-left transition-colors hover:border-emerald-500/30 hover:bg-emerald-500/5 active:scale-[0.99]"
                       >
-                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-emerald-500/20 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
                           <Download className="h-4 w-4" />
                         </div>
                         <div className="min-w-0 flex-1">
@@ -645,9 +653,9 @@ export function NavigationSidebar({
                       <button
                         type="button"
                         onClick={() => fileInputRef.current?.click()}
-                        className="flex w-full items-center gap-3 rounded-2xl border border-border bg-background px-3.5 py-3 text-left transition-colors hover:bg-muted/40 active:scale-[0.99]"
+                        className="flex w-full items-center gap-3 rounded-2xl border border-border bg-background px-3.5 py-3 text-left transition-colors hover:border-indigo-500/30 hover:bg-indigo-500/5 active:scale-[0.99]"
                       >
-                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-muted text-foreground">
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-indigo-500/20 bg-indigo-500/15 text-indigo-600 dark:text-indigo-400">
                           <Upload className="h-4 w-4" />
                         </div>
                         <div className="min-w-0 flex-1">
@@ -664,16 +672,16 @@ export function NavigationSidebar({
 
                   {currentView === "storage" && (
                     <div className="space-y-4">
-                      <div className="rounded-2xl border border-border bg-muted/30 p-3.5">
+                      <div className="rounded-2xl border border-indigo-500/20 bg-indigo-500/5 p-3.5">
                         <div className="flex items-center justify-between">
-                          <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                          <span className="text-xs font-medium uppercase tracking-wider text-indigo-700 dark:text-indigo-300">
                             Local Data Used
                           </span>
-                          <span className="font-mono text-sm font-bold text-foreground tabular-nums">
+                          <span className="font-mono text-sm font-bold text-indigo-700 tabular-nums dark:text-indigo-300">
                             {storageSizeLabel}
                           </span>
                         </div>
-                        <div className="mt-3 grid grid-cols-3 gap-2 border-t border-border pt-3 text-center">
+                        <div className="mt-3 grid grid-cols-3 gap-2 border-t border-indigo-500/15 pt-3 text-center">
                           <div>
                             <p className="font-mono text-sm font-bold text-foreground tabular-nums">
                               {stats.booksCount}
@@ -714,15 +722,15 @@ export function NavigationSidebar({
 
                   {currentView === "about" && (
                     <div className="space-y-3">
-                      <div className="rounded-2xl border border-border bg-muted/25 p-3.5">
+                      <div className="rounded-2xl border border-amber-500/25 bg-amber-500/5 p-3.5">
                         <div className="flex items-center justify-between gap-3">
                           <div>
                             <h3 className="text-sm font-semibold text-foreground">
                               Hisaab Kitaab
                             </h3>
-                            <p className="text-xs text-muted-foreground">
+                            <span className="mt-1 inline-block rounded-full border border-amber-500/25 bg-amber-500/15 px-2 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
                               Version {APP_VERSION}
-                            </p>
+                            </span>
                           </div>
                           <Image
                             src="/icon-192.png"
