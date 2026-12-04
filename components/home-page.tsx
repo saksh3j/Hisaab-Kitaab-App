@@ -57,7 +57,7 @@ interface HomePageProps {
   onRenameBook: (bookId: string, name: string) => void;
   onDeleteBook: (bookId: string) => void;
   onUpdateUserProfile: (name: string, avatar?: AvatarData) => void;
-  onAddCategory: (label: string) => CategoryItem | null;
+  onAddCategory: (label: string, icon?: string) => CategoryItem | null;
   onDeleteCategory: (categoryId: string) => boolean;
   onOpenHistory: () => void;
   onRestoreState: (

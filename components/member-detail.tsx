@@ -74,7 +74,7 @@ interface MemberDetailProps {
     email: string,
     avatar?: AvatarData,
   ) => void;
-  onAddCategory?: (label: string) => CategoryItem | null;
+  onAddCategory?: (label: string, icon?: string) => CategoryItem | null;
 }
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;

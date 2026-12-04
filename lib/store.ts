@@ -31,6 +31,7 @@ export interface Transaction {
   clearedAt?: string;
   category?: TransactionCategory;
   categoryLabel?: string;
+  categoryIcon?: string;
   splitWith?: string[];
   isGroupTransaction?: boolean;
 }
@@ -126,6 +127,7 @@ export interface AppState {
   userEmail?: string;
   userAvatar?: AvatarData;
   customCategories?: CategoryItem[];
+  deletedDefaultCategories?: string[];
 }
 
 export const STORAGE_KEY = "hisaab-kitaab-data";
@@ -271,6 +273,14 @@ function isAppState(value: unknown): value is AppState {
     candidate.customCategories !== undefined &&
     (!Array.isArray(candidate.customCategories) ||
       !candidate.customCategories.every(isValidCustomCategory))
+  ) {
+    return false;
+  }
+
+  if (
+    candidate.deletedDefaultCategories !== undefined &&
+    (!Array.isArray(candidate.deletedDefaultCategories) ||
+      !candidate.deletedDefaultCategories.every((id) => typeof id === "string"))
   ) {
     return false;
   }
@@ -658,6 +668,7 @@ export interface TransactionEditUpdates {
   date: string;
   category?: TransactionCategory;
   categoryLabel?: string;
+  categoryIcon?: string;
 }
 
 const CUSTOM_CATEGORY_COLORS = [
@@ -668,19 +679,37 @@ const CUSTOM_CATEGORY_COLORS = [
   "bg-rose-500/15 text-rose-400 border-rose-500/30",
 ];
 
-export function getAllCategories(state?: Pick<AppState, "customCategories">): CategoryItem[] {
-  const custom = state?.customCategories ?? [];
-  return [...CATEGORIES, ...custom.map((cat) => ({ ...cat, isCustom: true }))];
+export function getAllCategories(
+  state?: Pick<AppState, "customCategories" | "deletedDefaultCategories">,
+): CategoryItem[] {
+  const hiddenDefaults = new Set(state?.deletedDefaultCategories ?? []);
+  hiddenDefaults.delete("other");
+
+  const defaultWithoutOther = CATEGORIES.filter(
+    (cat) => cat.id !== "other" && !hiddenDefaults.has(cat.id),
+  );
+  const custom = (state?.customCategories ?? []).map((cat) => ({
+    ...cat,
+    isCustom: true,
+  }));
+  const otherCategory = CATEGORIES.find((cat) => cat.id === "other");
+
+  return otherCategory
+    ? [...defaultWithoutOther, ...custom, otherCategory]
+    : [...defaultWithoutOther, ...custom];
 }
 
 export function resolveTransactionCategory(
-  transaction: Pick<Transaction, "category" | "categoryLabel">,
+  transaction: Pick<Transaction, "category" | "categoryLabel" | "categoryIcon">,
   categories: CategoryItem[] = CATEGORIES,
 ): CategoryItem | null {
   if (!transaction.category) return null;
 
   const matched = categories.find((item) => item.id === transaction.category);
   if (matched) return matched;
+
+  const builtIn = CATEGORIES.find((item) => item.id === transaction.category);
+  if (builtIn) return builtIn;
 
   const fallbackLabel =
     transaction.categoryLabel?.trim() ||
@@ -694,7 +723,7 @@ export function resolveTransactionCategory(
   return {
     id: transaction.category,
     label: fallbackLabel,
-    icon: "🏷️",
+    icon: transaction.categoryIcon?.trim() || "🏷️",
     color: "bg-neutral-500/15 text-neutral-400 border-neutral-500/30",
     isCustom: true,
   };
@@ -703,6 +732,7 @@ export function resolveTransactionCategory(
 export function addCustomCategory(
   state: AppState,
   rawLabel: string,
+  icon = "🏷️",
 ): { ok: true; state: AppState; category: CategoryItem } | { ok: false; error: string } {
   const trimmedLabel = rawLabel.trim();
   if (!trimmedLabel) {
@@ -729,7 +759,7 @@ export function addCustomCategory(
   const newCategory: CategoryItem = {
     id: `custom-${slug}-${generateId().slice(-4)}`,
     label: trimmedLabel,
-    icon: "🏷️",
+    icon: icon.trim() || "🏷️",
     color,
     isCustom: true,
   };
@@ -744,15 +774,21 @@ export function addCustomCategory(
   };
 }
 
-export function deleteCustomCategory(
+export function deleteCategory(
   state: AppState,
   categoryId: string,
 ): AppState | null {
-  if (
-    categoryId === "other" ||
-    CATEGORIES.some((builtIn) => builtIn.id === categoryId)
-  ) {
+  if (categoryId === "other") {
     return null;
+  }
+
+  if (CATEGORIES.some((builtIn) => builtIn.id === categoryId)) {
+    const currentDeleted = state.deletedDefaultCategories ?? [];
+    if (currentDeleted.includes(categoryId)) return null;
+    return {
+      ...state,
+      deletedDefaultCategories: [...currentDeleted, categoryId],
+    };
   }
 
   const currentCustom = state.customCategories ?? [];
@@ -765,6 +801,8 @@ export function deleteCustomCategory(
     customCategories: currentCustom.filter((item) => item.id !== categoryId),
   };
 }
+
+export const deleteCustomCategory = deleteCategory;
 
 export function updateMemberTransaction(
   state: AppState,
@@ -815,6 +853,7 @@ export function updateMemberTransaction(
                     date: updates.date,
                     category: updates.category,
                     categoryLabel: updates.categoryLabel,
+                    categoryIcon: updates.categoryIcon,
                   }
                 : transaction,
             ),
@@ -900,6 +939,7 @@ export function moveMemberTransaction(
       date: updates.date,
       category: updates.category,
       categoryLabel: updates.categoryLabel,
+      categoryIcon: updates.categoryIcon,
     };
   }
 

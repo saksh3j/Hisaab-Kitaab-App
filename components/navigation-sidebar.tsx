@@ -32,6 +32,7 @@ import {
   parseBackupWithPreferences,
 } from "@/lib/store";
 import { Avatar } from "@/components/avatar";
+import { CategoryEmojiPicker } from "@/components/category-emoji-picker";
 import {
   AppDataStats,
   downloadBackup,
@@ -64,7 +65,7 @@ interface NavigationSidebarProps {
   onOpenBooks: () => void;
   onOpenHistory: () => void;
   onOpenProfile: () => void;
-  onAddCategory: (label: string) => CategoryItem | null;
+  onAddCategory: (label: string, icon?: string) => CategoryItem | null;
   onDeleteCategory: (categoryId: string) => boolean;
   onRestoreState: (
     restoredState: AppState,
@@ -133,7 +134,11 @@ export function NavigationSidebar({
   const [mounted, setMounted] = useState(false);
   const [viewStack, setViewStack] = useState<SidebarView[]>(["root"]);
   const [newCategoryName, setNewCategoryName] = useState("");
+  const [newCategoryEmoji, setNewCategoryEmoji] = useState("🏷️");
   const [categoryError, setCategoryError] = useState("");
+  const [categoryToDelete, setCategoryToDelete] = useState<CategoryItem | null>(
+    null,
+  );
   const [restoreError, setRestoreError] = useState("");
   const [pendingRestore, setPendingRestore] = useState<{
     state: AppState;
@@ -153,7 +158,9 @@ export function NavigationSidebar({
       setViewStack(["root"]);
       setRestoreError("");
       setNewCategoryName("");
+      setNewCategoryEmoji("🏷️");
       setCategoryError("");
+      setCategoryToDelete(null);
     }
   }, [isOpen]);
 
@@ -174,6 +181,7 @@ export function NavigationSidebar({
   useBackHandler(isOpen && viewStack.length >= 3, popView);
   useBackHandler(pendingRestore !== null, () => setPendingRestore(null));
   useBackHandler(showClearAllConfirm, () => setShowClearAllConfirm(false));
+  useBackHandler(categoryToDelete !== null, () => setCategoryToDelete(null));
 
   const transition = useModalTransition(isOpen, 240);
   const restoreConfirmTransition = useModalTransition(
@@ -182,6 +190,10 @@ export function NavigationSidebar({
   );
   const clearAllConfirmTransition = useModalTransition(
     showClearAllConfirm,
+    180,
+  );
+  const categoryDeleteTransition = useModalTransition(
+    categoryToDelete !== null,
     180,
   );
 
@@ -387,6 +399,18 @@ export function NavigationSidebar({
               <>
                 {/* Sidebar Header */}
                 <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-4">
+
+                  <Avatar
+                    name={userName}
+                    avatar={state.userAvatar}
+                    size="lg"
+                    className="border-2 border-border/80 shadow-sm"
+                  />
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <p className="truncate text-sm font-bold text-foreground">
+                      Hi, {userName} 👋
+                    </p>
+                  </div>
                   <button
                     type="button"
                     onClick={() => {
@@ -394,20 +418,9 @@ export function NavigationSidebar({
                       onOpenProfile();
                     }}
                     aria-label="Edit profile"
-                    className="group flex min-w-0 flex-1 items-center gap-3 text-left transition-opacity active:opacity-80"
+                    className="group bg-orange flex min-w-0 flex-1 items-center gap-3 text-left transition-opacity active:opacity-80"
                   >
-                    <Avatar
-                      name={userName}
-                      avatar={state.userAvatar}
-                      size="lg"
-                      className="border-2 border-border/80 shadow-sm"
-                    />
-                    <div className="flex min-w-0 items-center gap-1.5">
-                      <p className="truncate text-sm font-bold text-foreground">
-                        Hi, {userName} 👋
-                      </p>
-                      <Pencil className="h-3.5 w-3.5 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground" />
-                    </div>
+                    <Pencil className="h-3.5 w-3.5 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground" />
                   </button>
                   <button
                     type="button"
@@ -574,6 +587,7 @@ export function NavigationSidebar({
                         onClick={() => {
                           setCategoryError("");
                           setNewCategoryName("");
+                          setNewCategoryEmoji("🏷️");
                           pushView("categories");
                         }}
                         className="flex w-full items-center gap-3 px-3.5 py-3 text-left transition-colors hover:bg-muted/40 active:bg-muted/60"
@@ -602,7 +616,10 @@ export function NavigationSidebar({
                             setCategoryError("Category name is required.");
                             return;
                           }
-                          const created = onAddCategory(trimmed);
+                          const created = onAddCategory(
+                            trimmed,
+                            newCategoryEmoji,
+                          );
                           if (!created) {
                             setCategoryError(
                               `"${trimmed}" category already exists.`,
@@ -610,11 +627,18 @@ export function NavigationSidebar({
                             return;
                           }
                           setNewCategoryName("");
+                          setNewCategoryEmoji("🏷️");
                           setCategoryError("");
                         }}
-                        className="space-y-2"
+                        className="space-y-2.5 rounded-2xl border border-border bg-muted/20 p-3"
                       >
-                        <div className="flex gap-2">
+                        <div className="flex items-center gap-2">
+                          <span
+                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-border bg-background text-base"
+                            aria-hidden="true"
+                          >
+                            {newCategoryEmoji}
+                          </span>
                           <input
                             type="text"
                             value={newCategoryName}
@@ -623,16 +647,20 @@ export function NavigationSidebar({
                               setCategoryError("");
                             }}
                             placeholder="New category name..."
-                            className="flex-1 rounded-xl border border-border bg-input px-3 py-2 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+                            className="min-w-0 flex-1 rounded-xl border border-border bg-input px-3 py-2 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
                           />
                           <button
                             type="submit"
-                            className="inline-flex items-center gap-1 rounded-xl bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground active:opacity-80"
+                            className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground active:opacity-80"
                           >
                             <Plus className="h-3.5 w-3.5" />
                             <span>Add</span>
                           </button>
                         </div>
+                        <CategoryEmojiPicker
+                          value={newCategoryEmoji}
+                          onChange={setNewCategoryEmoji}
+                        />
                         {categoryError && (
                           <p className="text-[11px] text-danger">
                             {categoryError}
@@ -661,7 +689,7 @@ export function NavigationSidebar({
                                   </div>
                                   <button
                                     type="button"
-                                    onClick={() => onDeleteCategory(cat.id)}
+                                    onClick={() => setCategoryToDelete(cat)}
                                     aria-label={`Delete ${cat.label} category`}
                                     className="rounded-lg p-1.5 text-danger transition-colors hover:bg-danger/10"
                                   >
@@ -691,9 +719,20 @@ export function NavigationSidebar({
                                     {cat.label}
                                   </span>
                                 </div>
-                                <span className="text-[10px] font-medium text-muted-foreground">
-                                  {cat.id === "other" ? "Permanent" : "Default"}
-                                </span>
+                                {cat.id === "other" ? (
+                                  <span className="text-[10px] font-medium text-muted-foreground">
+                                    Permanent
+                                  </span>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => setCategoryToDelete(cat)}
+                                    aria-label={`Delete ${cat.label} category`}
+                                    className="rounded-lg p-1.5 text-danger transition-colors hover:bg-danger/10"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </button>
+                                )}
                               </div>
                             ))}
                         </div>
@@ -722,19 +761,17 @@ export function NavigationSidebar({
                             onClick={() => {
                               setTheme(option.id);
                             }}
-                            className={`flex w-full items-center justify-between rounded-2xl border px-4 py-3 text-left transition-colors ${
-                              isSelected
-                                ? "border-emerald-500/40 bg-emerald-500/10"
-                                : "border-border bg-background hover:bg-muted/40"
-                            }`}
+                            className={`flex w-full items-center justify-between rounded-2xl border px-4 py-3 text-left transition-colors ${isSelected
+                              ? "border-emerald-500/40 bg-emerald-500/10"
+                              : "border-border bg-background hover:bg-muted/40"
+                              }`}
                           >
                             <div className="flex items-center gap-3">
                               <Icon
-                                className={`h-4 w-4 ${
-                                  option.id === "light"
-                                    ? "text-amber-500"
-                                    : "text-indigo-500 dark:text-indigo-400"
-                                }`}
+                                className={`h-4 w-4 ${option.id === "light"
+                                  ? "text-amber-500"
+                                  : "text-indigo-500 dark:text-indigo-400"
+                                  }`}
                               />
                               <span className="text-sm font-medium text-foreground">
                                 {option.label}
@@ -1022,6 +1059,120 @@ export function NavigationSidebar({
                 className="flex-1 rounded-lg bg-primary py-2.5 text-sm font-semibold text-primary-foreground"
               >
                 Restore Data
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Category Confirmation Dialog */}
+      {categoryDeleteTransition.isMounted && categoryToDelete && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black/55"
+            style={{
+              opacity: categoryDeleteTransition.isVisible ? 1 : 0,
+              transition: "opacity 140ms ease",
+            }}
+            onClick={() => setCategoryToDelete(null)}
+          />
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="delete-category-title"
+            className="relative w-full max-w-sm rounded-2xl border border-border bg-popover p-5 shadow-2xl"
+            style={{
+              transform: `translate3d(0, ${categoryDeleteTransition.isVisible ? 0 : 10}px, 0)`,
+              opacity: categoryDeleteTransition.isVisible ? 1 : 0.98,
+              transition:
+                "transform 180ms cubic-bezier(0.22,1,0.36,1), opacity 140ms ease",
+            }}
+          >
+            <h3 id="delete-category-title" className="mb-2 text-lg font-semibold">
+              Delete Category?
+            </h3>
+            <p className="mb-5 text-sm text-muted-foreground">
+              Remove{" "}
+              <span className="font-medium text-foreground">
+                {categoryToDelete.icon} {categoryToDelete.label}
+              </span>{" "}
+              from category selection? Existing transactions using this category
+              will remain intact.
+            </p>
+            <div className="flex gap-3">
+              <button
+                type="button"
+                onClick={() => setCategoryToDelete(null)}
+                className="flex-1 rounded-lg bg-muted py-2.5 text-sm font-medium text-foreground"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onDeleteCategory(categoryToDelete.id);
+                  setCategoryToDelete(null);
+                }}
+                className="flex-1 rounded-lg bg-danger py-2.5 text-sm font-semibold text-white"
+              >
+                Delete
+                </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Category Confirmation Dialog */}
+      {categoryDeleteTransition.isMounted && categoryToDelete && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black/55"
+            style={{
+              opacity: categoryDeleteTransition.isVisible ? 1 : 0,
+              transition: "opacity 140ms ease",
+            }}
+            onClick={() => setCategoryToDelete(null)}
+          />
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="delete-category-title"
+            className="relative w-full max-w-sm rounded-2xl border border-border bg-popover p-5 shadow-2xl"
+            style={{
+              transform: `translate3d(0, ${categoryDeleteTransition.isVisible ? 0 : 10}px, 0)`,
+              opacity: categoryDeleteTransition.isVisible ? 1 : 0.98,
+              transition:
+                "transform 180ms cubic-bezier(0.22,1,0.36,1), opacity 140ms ease",
+            }}
+          >
+            <h3 id="delete-category-title" className="mb-2 text-lg font-semibold">
+              Delete Category?
+            </h3>
+            <p className="mb-5 text-sm text-muted-foreground">
+              Remove{" "}
+              <span className="font-medium text-foreground">
+                {categoryToDelete.icon} {categoryToDelete.label}
+              </span>{" "}
+              from category selection? Existing transactions using this category
+              will remain intact.
+            </p>
+            <div className="flex gap-3">
+              <button
+                type="button"
+                onClick={() => setCategoryToDelete(null)}
+                className="flex-1 rounded-lg bg-muted py-2.5 text-sm font-medium text-foreground"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onDeleteCategory(categoryToDelete.id);
+                  setCategoryToDelete(null);
+                }}
+                className="flex-1 rounded-lg bg-danger py-2.5 text-sm font-semibold text-white"
+              >
+                Delete
               </button>
             </div>
           </div>

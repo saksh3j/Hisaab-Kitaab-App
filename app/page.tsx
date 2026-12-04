@@ -136,8 +136,8 @@ export default function App() {
   const allCategories = getAllCategories(state);
 
   const handleAddCategory = useCallback(
-    (label: string): CategoryItem | null => {
-      const result = addCustomCategory(stateRef.current, label);
+    (label: string, icon?: string): CategoryItem | null => {
+      const result = addCustomCategory(stateRef.current, label, icon);
       if (!result.ok) {
         toast.error(result.error);
         return null;
@@ -352,10 +352,11 @@ export default function App() {
         splits.map((split) => [split.memberId, roundMoney(split.amount)]),
       );
       const normalizedDescription = description.trim() || "Transaction";
-      const categoryLabel = category
+      const matchedCategory = category
         ? getAllCategories(stateRef.current).find((c) => c.id === category)
-            ?.label
         : undefined;
+      const categoryLabel = matchedCategory?.label;
+      const categoryIcon = matchedCategory?.icon;
 
       if (!updateState((prev) => ({
         ...prev,
@@ -375,6 +376,7 @@ export default function App() {
                 date: new Date().toISOString(),
                 category,
                 categoryLabel,
+                categoryIcon,
                 isGroupTransaction: memberIds.length > 1,
                 splitWith:
                   memberIds.length > 1

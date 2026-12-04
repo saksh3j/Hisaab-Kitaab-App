@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { AvatarData } from "@/lib/avatar";
 import { Avatar } from "@/components/avatar";
+import { CategoryEmojiPicker } from "@/components/category-emoji-picker";
 import {
   Member,
   CategoryItem,
@@ -51,7 +52,7 @@ interface AddTransactionModalProps {
     splits: TransactionSplit[],
     category?: TransactionCategory,
   ) => void;
-  onAddCategory?: (label: string) => CategoryItem | null;
+  onAddCategory?: (label: string, icon?: string) => CategoryItem | null;
   editTransaction?: Transaction | null;
   editMemberId?: string;
   transactionActionMode?: "edit" | "move";
@@ -141,6 +142,7 @@ export function AddTransactionModal({
   const [submitError, setSubmitError] = useState("");
   const [showInlineCategory, setShowInlineCategory] = useState(false);
   const [inlineCategoryName, setInlineCategoryName] = useState("");
+  const [inlineCategoryEmoji, setInlineCategoryEmoji] = useState("🏷️");
   const [inlineCategoryError, setInlineCategoryError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const isSubmittingRef = useRef(false);
@@ -173,6 +175,7 @@ export function AddTransactionModal({
     setPendingMovePayload(null);
     setShowInlineCategory(false);
     setInlineCategoryName("");
+    setInlineCategoryEmoji("🏷️");
     setInlineCategoryError("");
 
     if (editTransaction) {
@@ -313,10 +316,15 @@ export function AddTransactionModal({
   };
 
   const handleSelectAll = () => {
-    if (selectedMembers.length === filteredMembers.length) {
+    const allSelected =
+      selectedMembers.length === filteredMembers.length &&
+      (isPayment || includeMeInSplit);
+    if (allSelected) {
       setSelectedMembers([]);
+      if (!isPayment) setIncludeMeInSplit(false);
     } else {
       setSelectedMembers(filteredMembers.map((member) => member.id));
+      if (!isPayment) setIncludeMeInSplit(true);
     }
     setSubmitError("");
   };
@@ -471,15 +479,17 @@ export function AddTransactionModal({
         activeEditTransaction.date,
         dateInput,
       );
+      const matchedCat = category
+        ? availableCategories.find((item) => item.id === category)
+        : undefined;
       const nextUpdates: TransactionEditUpdates = {
         type: finalType,
         description: trimmedDescription,
         amount: roundMoney(amount),
         date: nextDate,
         category,
-        categoryLabel: category
-          ? availableCategories.find((item) => item.id === category)?.label
-          : undefined,
+        categoryLabel: matchedCat?.label,
+        categoryIcon: matchedCat?.icon,
       };
 
       if (isMoveMode) {
@@ -639,7 +649,7 @@ export function AddTransactionModal({
       return;
     }
 
-    const created = onAddCategory(trimmed);
+    const created = onAddCategory(trimmed, inlineCategoryEmoji);
     if (!created) {
       setInlineCategoryError("Could not add category (check duplicates).");
       return;
@@ -647,6 +657,7 @@ export function AddTransactionModal({
 
     setCategory(created.id);
     setInlineCategoryName("");
+    setInlineCategoryEmoji("🏷️");
     setInlineCategoryError("");
     setShowInlineCategory(false);
     setSubmitError("");
@@ -800,30 +811,19 @@ export function AddTransactionModal({
             </div>
 
             <div>
-              <div className="mb-2 flex items-center justify-between">
-                <label className="text-xs text-muted-foreground">
-                  Category
-                </label>
-                {onAddCategory && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowInlineCategory((prev) => !prev);
-                      setInlineCategoryName("");
-                      setInlineCategoryError("");
-                    }}
-                    aria-label="Add custom category"
-                    title="Add custom category"
-                    className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-border bg-muted/60 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground active:scale-95"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                  </button>
-                )}
-              </div>
+              <label className="mb-2 block text-xs text-muted-foreground">
+                Category
+              </label>
 
               {showInlineCategory && (
-                <div className="mb-2.5 rounded-xl border border-border bg-muted/30 p-2.5 space-y-2">
+                <div className="mb-2.5 space-y-2 rounded-xl border border-border bg-muted/30 p-2.5">
                   <div className="flex items-center gap-2">
+                    <span
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border bg-background text-sm"
+                      aria-hidden="true"
+                    >
+                      {inlineCategoryEmoji}
+                    </span>
                     <input
                       type="text"
                       value={inlineCategoryName}
@@ -838,13 +838,13 @@ export function AddTransactionModal({
                         }
                       }}
                       placeholder="New category name..."
-                      className="flex-1 rounded-lg border border-border bg-input px-2.5 py-1.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+                      className="min-w-0 flex-1 rounded-lg border border-border bg-input px-2.5 py-1.5 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
                       autoFocus
                     />
                     <button
                       type="button"
                       onClick={handleInlineCategorySave}
-                      className="rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground active:opacity-80"
+                      className="shrink-0 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground active:opacity-80"
                     >
                       Add
                     </button>
@@ -853,13 +853,18 @@ export function AddTransactionModal({
                       onClick={() => {
                         setShowInlineCategory(false);
                         setInlineCategoryName("");
+                        setInlineCategoryEmoji("🏷️");
                         setInlineCategoryError("");
                       }}
-                      className="rounded-lg bg-muted px-2.5 py-1.5 text-xs text-foreground"
+                      className="shrink-0 rounded-lg bg-muted px-2.5 py-1.5 text-xs text-foreground"
                     >
                       Cancel
                     </button>
                   </div>
+                  <CategoryEmojiPicker
+                    value={inlineCategoryEmoji}
+                    onChange={setInlineCategoryEmoji}
+                  />
                   {inlineCategoryError && (
                     <p className="text-[11px] text-danger">
                       {inlineCategoryError}
@@ -887,6 +892,22 @@ export function AddTransactionModal({
                     <span>{cat.label}</span>
                   </button>
                 ))}
+                {onAddCategory && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowInlineCategory((prev) => !prev);
+                      setInlineCategoryName("");
+                      setInlineCategoryEmoji("🏷️");
+                      setInlineCategoryError("");
+                    }}
+                    aria-label="Add custom category"
+                    title="Add custom category"
+                    className="inline-flex items-center justify-center rounded-lg border border-dashed border-border bg-muted/40 px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground active:scale-95"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                  </button>
+                )}
               </div>
             </div>
 
@@ -994,7 +1015,8 @@ export function AddTransactionModal({
                       onClick={handleSelectAll}
                       className="text-xs text-muted-foreground"
                     >
-                      {selectedMembers.length === filteredMembers.length
+                      {selectedMembers.length === filteredMembers.length &&
+                      includeMeInSplit
                         ? "None"
                         : "All"}
                     </button>
@@ -1016,6 +1038,52 @@ export function AddTransactionModal({
               )}
 
               <div className="app-scrollbar app-scrollbar-compact max-h-40 space-y-1 overflow-y-auto pr-1">
+                {!isPayment &&
+                  (!memberSearch.trim() ||
+                    (currentUserName || "You")
+                      .toLowerCase()
+                      .includes(memberSearch.toLowerCase()) ||
+                    "you".includes(memberSearch.toLowerCase())) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIncludeMeInSplit((prev) => !prev);
+                        setSubmitError("");
+                      }}
+                      className={`flex w-full items-center gap-2.5 rounded-xl border px-3 py-2.5 transition-colors ${
+                        includeMeInSplit
+                          ? "border-foreground/20 bg-foreground/5"
+                          : "border-border"
+                      }`}
+                    >
+                      <div
+                        className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-2 transition-colors ${
+                          includeMeInSplit
+                            ? "border-foreground bg-foreground"
+                            : "border-muted-foreground/30"
+                        }`}
+                      >
+                        {includeMeInSplit && (
+                          <Check className="h-3 w-3 text-background" />
+                        )}
+                      </div>
+                      <Avatar
+                        name={currentUserName || "You"}
+                        avatar={currentUserAvatar}
+                        size="sm"
+                        className="h-7 w-7"
+                      />
+                      <div className="flex min-w-0 flex-1 items-center gap-1.5 text-left">
+                        <span className="truncate text-sm">
+                          {currentUserName || "You"}
+                        </span>
+                        <span className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground">
+                          (You)
+                        </span>
+                      </div>
+                    </button>
+                  )}
+
                 {members.length === 0 ? (
                   <p className="py-4 text-center text-xs text-muted-foreground">
                     Pehle members add karo
@@ -1065,39 +1133,6 @@ export function AddTransactionModal({
                 )}
               </div>
               </div>
-            )}
-
-            {!isPayment && selectedMembers.length > 0 && (
-              <button
-                type="button"
-                onClick={() => {
-                  setIncludeMeInSplit((prev) => !prev);
-                  setSubmitError("");
-                }}
-                className={`flex w-full items-center gap-3 rounded-2xl border px-3 py-3 text-left transition-colors ${
-                  includeMeInSplit
-                    ? "border-foreground/20 bg-foreground/5"
-                    : "border-border bg-muted/10"
-                }`}
-              >
-                <div
-                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-2 transition-colors ${
-                    includeMeInSplit
-                      ? "border-foreground bg-foreground"
-                      : "border-muted-foreground/30"
-                  }`}
-                >
-                  {includeMeInSplit && (
-                    <Check className="h-3 w-3 text-background" />
-                  )}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium">Include me in split</p>
-                  <p className="text-xs text-muted-foreground">
-                    Your own share will also be counted in this expense.
-                  </p>
-                </div>
-              </button>
             )}
 
             {shouldShowSplitSection && (

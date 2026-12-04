@@ -9,6 +9,7 @@ import {
   clearAllAppData,
   clearMemberTransactions,
   createBackup,
+  deleteCategory,
   deleteCustomCategory,
   formatDate,
   getAllCategories,
@@ -485,18 +486,21 @@ describe("avatars and custom categories", () => {
     );
   });
 
-  it("adds and deletes custom categories while protecting defaults and historical labels", () => {
+  it("adds and deletes custom and default categories while protecting Other, emojis, and historical labels", () => {
     expect(addCustomCategory(state, "   ").ok).toBe(false);
     expect(addCustomCategory(state, "FOOD").ok).toBe(false);
 
-    const added = addCustomCategory(state, "Gym");
+    const added = addCustomCategory(state, "Gym", "🏋️");
     expect(added.ok).toBe(true);
     if (!added.ok) return;
+    expect(added.category.icon).toBe("🏋️");
 
     expect(addCustomCategory(added.state, "gym").ok).toBe(false);
-    expect(getAllCategories(added.state).some((c) => c.label === "Gym")).toBe(
-      true,
-    );
+    expect(
+      getAllCategories(added.state).some(
+        (c) => c.label === "Gym" && c.icon === "🏋️",
+      ),
+    ).toBe(true);
 
     const withHistoryTxn: AppState = {
       ...added.state,
@@ -516,6 +520,17 @@ describe("avatars and custom categories", () => {
                   date: "2026-04-01T10:00:00.000Z",
                   category: added.category.id,
                   categoryLabel: added.category.label,
+                  categoryIcon: added.category.icon,
+                },
+                {
+                  id: "txn-food",
+                  type: "dena",
+                  amount: 250,
+                  description: "Lunch",
+                  date: "2026-04-01T12:00:00.000Z",
+                  category: "food",
+                  categoryLabel: "Food",
+                  categoryIcon: "🍔",
                 },
               ],
             },
@@ -524,25 +539,60 @@ describe("avatars and custom categories", () => {
       ],
     };
 
-    // Permanent 'other' and default categories cannot be deleted
-    expect(deleteCustomCategory(withHistoryTxn, "other")).toBeNull();
-    expect(deleteCustomCategory(withHistoryTxn, "food")).toBeNull();
+    // Permanent 'other' category cannot be deleted
+    expect(deleteCategory(withHistoryTxn, "other")).toBeNull();
 
-    // Deleting custom category removes it from future selection but keeps historical label intact
-    const afterDelete = deleteCustomCategory(withHistoryTxn, added.category.id);
+    // Default categories (except 'other') can be deleted without breaking history
+    const afterDefaultDelete = deleteCategory(withHistoryTxn, "food");
+    expect(afterDefaultDelete).not.toBeNull();
+    expect(afterDefaultDelete?.deletedDefaultCategories).toContain("food");
+    expect(
+      getAllCategories(afterDefaultDelete!).some((c) => c.id === "food"),
+    ).toBe(false);
+    const allCatsAfterDefault = getAllCategories(afterDefaultDelete!);
+    expect(allCatsAfterDefault[allCatsAfterDefault.length - 1]?.id).toBe(
+      "other",
+    );
+
+    const historicalFoodTxn =
+      afterDefaultDelete!.books[0].members[0].transactions.find(
+        (t) => t.id === "txn-food",
+      )!;
+    const resolvedFood = resolveTransactionCategory(
+      historicalFoodTxn,
+      allCatsAfterDefault,
+    );
+    expect(resolvedFood?.label).toBe("Food");
+    expect(resolvedFood?.icon).toBe("🍔");
+
+    // Deleting custom category removes it from future selection but keeps historical label & emoji intact
+    const afterDelete = deleteCustomCategory(
+      afterDefaultDelete!,
+      added.category.id,
+    );
     expect(afterDelete).not.toBeNull();
     expect(
       getAllCategories(afterDelete!).some((c) => c.id === added.category.id),
     ).toBe(false);
 
-    const historicalTxn = afterDelete!.books[0].members[0].transactions.find(
+    const historicalGymTxn = afterDelete!.books[0].members[0].transactions.find(
       (t) => t.id === "txn-gym",
     )!;
-    const resolved = resolveTransactionCategory(
-      historicalTxn,
+    const resolvedGym = resolveTransactionCategory(
+      historicalGymTxn,
       getAllCategories(afterDelete!),
     );
-    expect(resolved?.label).toBe("Gym");
+    expect(resolvedGym?.label).toBe("Gym");
+    expect(resolvedGym?.icon).toBe("🏋️");
+
+    // Backup & Restore round-trips custom emojis and deleted default categories
+    const restored = parseBackup(createBackup(afterDelete!));
+    expect(restored?.deletedDefaultCategories).toContain("food");
+    const restoredWithCustom = parseBackup(createBackup(added.state));
+    expect(
+      restoredWithCustom?.customCategories?.find((c) => c.id === added.category.id)
+        ?.icon,
+    ).toBe("🏋️");
   });
 });
 
