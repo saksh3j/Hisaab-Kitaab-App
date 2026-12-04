@@ -6,8 +6,9 @@ import { toast } from "sonner";
 import { HomePage } from "@/components/home-page";
 import { MemberDetail } from "@/components/member-detail";
 import { TransactionHistoryScreen } from "@/components/transaction-history-screen";
+import { WelcomeOnboarding } from "@/components/welcome-onboarding";
 import { useBackHandler } from "@/hooks/use-back-handler";
-import { AvatarData } from "@/lib/avatar";
+import { AvatarData, getDefaultAvatarForName } from "@/lib/avatar";
 import {
   Member,
   AppState,
@@ -41,7 +42,6 @@ export default function App() {
   const [selectedMember, setSelectedMember] = useState<Member | null>(null);
   const [showHistory, setShowHistory] = useState(false);
   const [isLoaded, setIsLoaded] = useState(false);
-  const [nameInput, setNameInput] = useState("");
   const stateRef = useRef(state);
   const hasShownStorageError = useRef(false);
 
@@ -105,12 +105,23 @@ export default function App() {
     [updateState],
   );
 
-  const handleSetName = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!nameInput.trim()) return;
-    const trimmedName = nameInput.trim();
-    updateState((prev) => ({ ...prev, userName: trimmedName }));
-  };
+  const handleCompleteOnboarding = useCallback(
+    (name: string, avatar?: AvatarData) => {
+      const trimmedName = name.trim();
+      if (!trimmedName) {
+        toast.error("Name cannot be empty.");
+        return;
+      }
+
+      const resolvedAvatar = avatar ?? getDefaultAvatarForName(trimmedName);
+      updateState((prev) => ({
+        ...prev,
+        userName: trimmedName,
+        userAvatar: resolvedAvatar,
+      }));
+    },
+    [updateState],
+  );
 
   const handleUpdateUserProfile = useCallback(
     (name: string, avatar?: AvatarData) => {
@@ -616,7 +627,7 @@ export default function App() {
     stateRef.current = cleanState;
     setState(cleanState);
     setSelectedMember(null);
-    setNameInput("");
+    setShowHistory(false);
     toast.success("All application data cleared.");
   }, []);
 
@@ -654,50 +665,8 @@ export default function App() {
     );
   }
 
-  if (!state.userName) {
-    return (
-      <div className="fixed inset-0 overflow-hidden bg-gradient-to-br from-amber-50 via-stone-50 to-sky-100 px-6 text-center">
-        <div className="absolute top-[-12%] left-[-8%] h-64 w-64 rounded-full bg-amber-200/55 blur-3xl" />
-        <div className="absolute right-[-15%] bottom-[-10%] h-72 w-72 rounded-full bg-sky-200/55 blur-3xl" />
-        <div className="absolute top-[16%] right-[8%] h-28 w-28 rounded-full bg-rose-200/45 blur-3xl" />
-
-        <div className="relative z-10 flex min-h-screen items-center justify-center">
-          <div className="w-full max-w-sm rounded-[2rem] border border-white/70 bg-white/80 p-7 shadow-[0_30px_90px_-32px_rgba(15,23,42,0.28)] backdrop-blur-xl">
-            <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-3xl bg-gradient-to-br from-amber-200 via-orange-100 to-sky-200 shadow-[0_20px_40px_-24px_rgba(234,88,12,0.65)]">
-              <span className="text-sm font-black tracking-[0.32em] text-slate-900">
-                HK
-              </span>
-            </div>
-
-            <h1 className="mb-2 text-3xl font-black tracking-tight text-slate-900">
-              Hisaab Kitaab
-            </h1>
-            <p className="mb-8 px-4 text-sm font-medium text-slate-600">
-              Manage transactions with privacy and ease.
-            </p>
-
-            <form onSubmit={handleSetName} className="space-y-3">
-              <div className="relative">
-                <input
-                  autoFocus
-                  type="text"
-                  value={nameInput}
-                  onChange={(e) => setNameInput(e.target.value)}
-                  placeholder="What's your name?"
-                  className="w-full rounded-2xl border border-stone-200 bg-white px-4 py-3 text-center text-base font-semibold text-slate-900 shadow-sm placeholder:text-slate-400 focus:border-amber-300 focus:outline-none focus:ring-4 focus:ring-amber-100"
-                />
-              </div>
-              <button
-                type="submit"
-                disabled={!nameInput.trim()}
-                className="w-full rounded-2xl bg-slate-900 py-3 text-base font-bold text-white shadow-lg shadow-slate-900/15 transition-all hover:bg-slate-800 active:scale-[0.98] disabled:opacity-40">
-                Let&apos;s Go
-              </button>
-            </form>
-          </div>
-        </div>
-      </div>
-    );
+  if (!state.userName?.trim()) {
+    return <WelcomeOnboarding onComplete={handleCompleteOnboarding} />;
   }
 
   const activeBook = getActiveBook(state);
