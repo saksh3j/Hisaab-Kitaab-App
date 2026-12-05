@@ -1,11 +1,37 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import Cropper, { type Area, type MediaSize } from "react-easy-crop";
+import Cropper, { type Area } from "react-easy-crop";
 import { Check, Loader2, X, ZoomIn, ZoomOut } from "lucide-react";
 import { useBackHandler } from "@/hooks/use-back-handler";
-import { type AvatarCropArea, logAvatarDiagnostics } from "@/lib/avatar";
+import {
+  type AvatarCropArea,
+  canInteractWithCropper,
+  logAvatarDiagnostics,
+} from "@/lib/avatar";
+
+const CROPPER_CLASSES = {
+  containerClassName: "touch-none select-none",
+  cropAreaClassName: "touch-none select-none",
+  mediaClassName: "touch-none select-none",
+} as const;
+
+const CROPPER_STYLE = {
+  containerStyle: { touchAction: "none" },
+  cropAreaStyle: { touchAction: "none" },
+  mediaStyle: {
+    touchAction: "none",
+    userSelect: "none",
+    WebkitUserSelect: "none",
+    WebkitTouchCallout: "none",
+  },
+} as const;
+
+const CROP_WRAPPER_STYLE: React.CSSProperties = {
+  touchAction: "none",
+  overscrollBehavior: "contain",
+};
 
 interface AvatarCropModalProps {
   isOpen: boolean;
@@ -50,27 +76,34 @@ function AvatarCropModalContent({
     [],
   );
 
-  const handleMediaLoaded = useCallback((mediaSize: MediaSize) => {
+  const handleMediaLoaded = useCallback(() => {
     setMediaStatus("loaded");
-    logAvatarDiagnostics("cropper:media-loaded", {
-      width: mediaSize.width,
-      height: mediaSize.height,
-      naturalWidth: mediaSize.naturalWidth,
-      naturalHeight: mediaSize.naturalHeight,
-    });
   }, []);
 
   const handleMediaError = useCallback(() => {
     setMediaStatus("error");
-    logAvatarDiagnostics("cropper:media-error", {
-      stage: "cropper-render",
-      error: "Cropper img element failed to display normalized image.",
-    });
+    logAvatarDiagnostics(
+      "cropper:media-error",
+      {
+        stage: "cropper-render",
+        error: "Cropper img element failed to display normalized image.",
+      },
+      "warn",
+    );
   }, []);
 
   const handleTouchRequest = useCallback(
-    () => mediaStatus === "loaded" && !isApplying,
+    () => canInteractWithCropper(mediaStatus, isApplying),
     [isApplying, mediaStatus],
+  );
+
+  const mediaProps = useMemo(
+    () => ({
+      alt: "Selected profile photo",
+      draggable: false,
+      onError: handleMediaError,
+    }),
+    [handleMediaError],
   );
 
   const handleApply = () => {
@@ -127,7 +160,7 @@ function AvatarCropModalContent({
         <div className="px-4 pt-4">
           <div
             className="relative h-[280px] w-full touch-none select-none overflow-hidden rounded-2xl border border-border/70 bg-[#0E111D] sm:h-[310px]"
-            style={{ touchAction: "none" }}
+            style={CROP_WRAPPER_STYLE}
           >
             <Cropper
               image={imageSrc}
@@ -144,26 +177,9 @@ function AvatarCropModalContent({
               onCropComplete={handleCropComplete}
               onMediaLoaded={handleMediaLoaded}
               onTouchRequest={handleTouchRequest}
-              classes={{
-                containerClassName: "touch-none select-none",
-                cropAreaClassName: "touch-none select-none",
-                mediaClassName: "touch-none select-none",
-              }}
-              style={{
-                containerStyle: { touchAction: "none" },
-                cropAreaStyle: { touchAction: "none" },
-                mediaStyle: {
-                  touchAction: "none",
-                  userSelect: "none",
-                  WebkitUserSelect: "none",
-                  WebkitTouchCallout: "none",
-                },
-              }}
-              mediaProps={{
-                alt: "Selected profile photo",
-                draggable: false,
-                onError: handleMediaError,
-              }}
+              classes={CROPPER_CLASSES}
+              style={CROPPER_STYLE}
+              mediaProps={mediaProps}
             />
 
             {mediaStatus === "loading" && (
