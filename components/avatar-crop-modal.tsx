@@ -26,6 +26,8 @@ export function AvatarCropModal({
   const [zoom, setZoom] = useState(1);
   const [croppedAreaPixels, setCroppedAreaPixels] = useState<Area | null>(null);
   const [isVisible, setIsVisible] = useState(false);
+  const [isMediaLoaded, setIsMediaLoaded] = useState(false);
+  const [mediaError, setMediaError] = useState(false);
 
   useBackHandler(isOpen, () => {
     if (!isApplying) onCancel();
@@ -34,18 +36,17 @@ export function AvatarCropModal({
   useEffect(() => {
     if (!isOpen || !imageSrc) {
       setIsVisible(false);
+      setIsMediaLoaded(false);
+      setMediaError(false);
       return;
     }
 
+    setIsVisible(false);
+    setIsMediaLoaded(false);
+    setMediaError(false);
     setCrop({ x: 0, y: 0 });
     setZoom(1);
     setCroppedAreaPixels(null);
-
-    const rafId = requestAnimationFrame(() => {
-      setIsVisible(true);
-    });
-
-    return () => cancelAnimationFrame(rafId);
   }, [isOpen, imageSrc]);
 
   const handleCropComplete = useCallback(
@@ -54,6 +55,18 @@ export function AvatarCropModal({
     },
     [],
   );
+
+  const handleMediaLoaded = useCallback(() => {
+    setMediaError(false);
+    setIsMediaLoaded(true);
+    requestAnimationFrame(() => setIsVisible(true));
+  }, []);
+
+  const handleMediaError = useCallback(() => {
+    setIsMediaLoaded(false);
+    setMediaError(true);
+    setIsVisible(true);
+  }, []);
 
   if (!isOpen || !imageSrc || typeof document === "undefined") {
     return null;
@@ -113,6 +126,7 @@ export function AvatarCropModal({
         <div className="px-4 pt-4">
           <div className="relative h-[280px] w-full overflow-hidden rounded-2xl border border-border/70 bg-[#0E111D] sm:h-[310px]">
             <Cropper
+              key={imageSrc}
               image={imageSrc}
               crop={crop}
               zoom={zoom}
@@ -125,7 +139,30 @@ export function AvatarCropModal({
               onCropChange={setCrop}
               onZoomChange={setZoom}
               onCropComplete={handleCropComplete}
+              onMediaLoaded={handleMediaLoaded}
+              mediaProps={{
+                alt: "Selected profile photo",
+                draggable: false,
+                onError: handleMediaError,
+              }}
             />
+
+            {!isMediaLoaded && !mediaError && (
+              <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 bg-[#0E111D]/90 text-white">
+                <Loader2 className="h-6 w-6 animate-spin" />
+                <span className="text-xs text-white/75">Loading photo...</span>
+              </div>
+            )}
+
+            {mediaError && (
+              <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 bg-[#0E111D] px-6 text-center text-white">
+                <X className="h-6 w-6 text-rose-300" />
+                <p className="text-sm font-medium">Photo could not be displayed</p>
+                <p className="text-xs text-white/70">
+                  Close this window and choose another JPEG, PNG, or WebP photo.
+                </p>
+              </div>
+            )}
           </div>
         </div>
 
@@ -178,7 +215,7 @@ export function AvatarCropModal({
           </button>
           <button
             type="button"
-            disabled={!croppedAreaPixels || isApplying}
+            disabled={!isMediaLoaded || mediaError || !croppedAreaPixels || isApplying}
             onClick={handleApply}
             className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-primary py-2.5 text-sm font-semibold text-primary-foreground shadow-sm transition-opacity hover:opacity-95 active:scale-[0.99] disabled:opacity-50"
           >
