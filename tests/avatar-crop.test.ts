@@ -1,12 +1,16 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  AVATAR_OPEN_FILE_PICKER_OPTIONS,
   AVATAR_PRESETS,
+  canInteractWithCropper,
   computeNormalizedDimensions,
   createCroppedAvatarDataUrl,
+  getAvatarPickerCapabilities,
   getDefaultAvatarForName,
   getNiceAvatarConfig,
   loadAvatarImage,
   normalizeAvatarFile,
+  pickAvatarFileWithFileSystemAccess,
   processUploadedAvatarFile,
   revokeAvatarObjectUrl,
   validateAvatarFile,
@@ -29,6 +33,7 @@ function setupBrowserImageMocks(options?: {
   loadFails?: boolean;
   blobUrlFails?: boolean;
   fileReaderBehavior?: "normal" | "error" | "abort";
+  fileReaderArrayBufferBytes?: Uint8Array | null;
   transparentAlpha?: boolean;
   bitmapSupport?: "options" | "single-arg" | "none";
   bitmapWidth?: number;
@@ -41,6 +46,7 @@ function setupBrowserImageMocks(options?: {
     loadFails = false,
     blobUrlFails = false,
     fileReaderBehavior = "normal",
+    fileReaderArrayBufferBytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]),
     transparentAlpha = false,
     bitmapSupport = "options",
     bitmapWidth = 4000,
@@ -74,6 +80,7 @@ function setupBrowserImageMocks(options?: {
 
   class MockFileReader {
     result: string | ArrayBuffer | null = null;
+    error: DOMException | null = null;
     onload: (() => void) | null = null;
     onerror: (() => void) | null = null;
     onabort: (() => void) | null = null;
@@ -85,11 +92,34 @@ function setupBrowserImageMocks(options?: {
           return;
         }
         if (loadFails || fileReaderBehavior === "error") {
+          this.error = new DOMException("Data URL read failed", "NotReadableError");
           this.onerror?.();
           return;
         }
         const mime = blob.type || "image/jpeg";
         this.result = `data:${mime};base64,AAAA`;
+        this.onload?.();
+      });
+    }
+
+    readAsArrayBuffer() {
+      queueMicrotask(() => {
+        if (fileReaderBehavior === "abort") {
+          this.onabort?.();
+          return;
+        }
+        if (loadFails || fileReaderBehavior === "error") {
+          this.error = new DOMException("ArrayBuffer read failed", "NotReadableError");
+          this.onerror?.();
+          return;
+        }
+        if (!fileReaderArrayBufferBytes) {
+          this.result = new ArrayBuffer(0);
+        } else {
+          const copy = new Uint8Array(fileReaderArrayBufferBytes.length);
+          copy.set(fileReaderArrayBufferBytes);
+          this.result = copy.buffer;
+        }
         this.onload?.();
       });
     }
@@ -640,18 +670,260 @@ describe("Mobile Image Normalization & Object URL Lifecycle", () => {
     expect(mocks.revokedUrls).toEqual(["blob:mock-99"]);
   });
 
-  it("fails explicitly at stage: file-read when File.arrayBuffer() rejects instead of retrying raw File", async () => {
-    const mocks = setupBrowserImageMocks({ bitmapSupport: "options" });
-    const file = new File([new Uint8Array([0xff, 0xd8, 0xff])], "camera.jpg", {
+  it("recovers via FileReader.readAsArrayBuffer when File.arrayBuffer() rejects or returns 0 bytes", async () => {
+    const mocks = setupBrowserImageMocks({
+      bitmapSupport: "options",
+      bitmapWidth: 2048,
+      bitmapHeight: 1536,
+      imgWidth: 1280,
+      imgHeight: 960,
+    });
+    const file = new File([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], "camera.jpg", {
       type: "image/jpeg",
     });
     vi.spyOn(file, "arrayBuffer").mockRejectedValue(
       new DOMException("Content URI read failed", "NotReadableError"),
     );
 
-    await expect(normalizeAvatarFile(file)).rejects.toThrow(/stage: file-read/i);
-    expect(mocks.bitmapCalls).toHaveLength(0);
+    const result = await normalizeAvatarFile(file);
+
+    expect(result.width).toBe(1280);
+    expect(result.height).toBe(960);
+    expect(result.objectUrl).toBe("blob:mock-1");
+    expect(mocks.bitmapCalls).toHaveLength(1);
+
+    const zeroBufFile = new File([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], "camera2.jpg", {
+      type: "image/jpeg",
+    });
+    vi.spyOn(zeroBufFile, "arrayBuffer").mockResolvedValue(new ArrayBuffer(0));
+    const result2 = await normalizeAvatarFile(zeroBufFile);
+    expect(result2.objectUrl).toBe("blob:mock-2");
+  });
+
+  it("recovers via file.stream() when both arrayBuffer() and FileReader fail with NotReadableError", async () => {
+    const mocks = setupBrowserImageMocks({
+      bitmapSupport: "options",
+      bitmapWidth: 2048,
+      bitmapHeight: 1536,
+      imgWidth: 1280,
+      imgHeight: 960,
+      fileReaderBehavior: "error",
+    });
+
+    const file = new File([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], "stream-ok.jpg", {
+      type: "image/jpeg",
+    });
+    vi.spyOn(file, "arrayBuffer").mockRejectedValue(
+      new DOMException("NotReadableError", "NotReadableError"),
+    );
+
+    const chunkA = new Uint8Array([0xff, 0xd8]);
+    const chunkB = new Uint8Array([0xff, 0xe0]);
+    let idx = 0;
+    const cancelSpy = vi.fn(async () => {});
+    const releaseSpy = vi.fn();
+    vi.spyOn(file, "stream").mockReturnValue({
+      getReader: () => ({
+        read: async () => {
+          if (idx === 0) {
+            idx += 1;
+            return { done: false, value: chunkA };
+          }
+          if (idx === 1) {
+            idx += 1;
+            return { done: false, value: chunkB };
+          }
+          return { done: true, value: undefined };
+        },
+        cancel: cancelSpy,
+        releaseLock: releaseSpy,
+      }),
+    } as unknown as ReturnType<File["stream"]>);
+
+    const result = await normalizeAvatarFile(file);
+
+    expect(result.width).toBe(1280);
+    expect(result.height).toBe(960);
+    expect(result.decodeMethod).toBe("bitmap");
+    expect(result.objectUrl).toBe("blob:mock-1");
+    expect(mocks.bitmapCalls[0]?.[0]).toBeInstanceOf(Blob);
+    expect(releaseSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("recovers via createImageBitmap(file) when all byte-reading APIs fail with NotReadableError", async () => {
+    const mocks = setupBrowserImageMocks({
+      bitmapSupport: "options",
+      bitmapWidth: 2400,
+      bitmapHeight: 1800,
+      imgWidth: 1280,
+      imgHeight: 960,
+      fileReaderBehavior: "error",
+    });
+
+    const file = new File([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], "android-content.jpg", {
+      type: "image/jpeg",
+    });
+    vi.spyOn(file, "arrayBuffer").mockRejectedValue(
+      new DOMException(
+        "The requested file could not be read, typically due to permission problems that have occurred after a reference to a file was acquired.",
+        "NotReadableError",
+      ),
+    );
+    vi.spyOn(file, "stream").mockImplementation(() => {
+      throw new DOMException("Stream NotReadableError", "NotReadableError");
+    });
+
+    const result = await normalizeAvatarFile(file);
+
+    expect(result.decodeMethod).toBe("bitmap");
+    expect(result.width).toBe(1280);
+    expect(result.height).toBe(960);
+    expect(mocks.bitmapCalls[0]?.[0]).toBe(file);
+    expect(mocks.bitmapClose).toHaveBeenCalledTimes(1);
+    expect(result.objectUrl).toBe("blob:mock-1");
+  });
+
+  it("recovers via URL.createObjectURL(file) and HTMLImageElement when byte APIs and createImageBitmap fail", async () => {
+    const mocks = setupBrowserImageMocks({
+      bitmapSupport: "none",
+      imgWidth: 1600,
+      imgHeight: 1200,
+      fileReaderBehavior: "error",
+    });
+
+    const file = new File([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], "android-gallery.jpg", {
+      type: "image/jpeg",
+    });
+    vi.spyOn(file, "arrayBuffer").mockRejectedValue(
+      new DOMException("NotReadableError", "NotReadableError"),
+    );
+    vi.spyOn(file, "stream").mockReturnValue({
+      getReader: () => ({
+        read: async () => {
+          throw new DOMException("NotReadableError", "NotReadableError");
+        },
+        cancel: async () => {},
+        releaseLock: () => {},
+      }),
+    } as unknown as ReturnType<File["stream"]>);
+
+    // Selection 1: recovers via URL.createObjectURL(file) -> HTMLImageElement -> canvas.
+    const firstResult = await normalizeAvatarFile(file);
+    expect(firstResult.decodeMethod).toBe("html-image");
+    expect(firstResult.width).toBe(1280);
+    expect(firstResult.height).toBe(960);
+    expect(mocks.revokedUrls).toEqual(["blob:mock-1"]);
+    expect(firstResult.objectUrl).toBe("blob:mock-2");
+
+    // Selection 2 of the exact same File continues to succeed cleanly.
+    const secondResult = await normalizeAvatarFile(file);
+    expect(secondResult.width).toBe(1280);
+    expect(secondResult.objectUrl).toBe("blob:mock-4");
+  });
+
+  it("reports an actionable access error with preserved cause when all byte-read and native decode paths fail", async () => {
+    const mocks = setupBrowserImageMocks({
+      bitmapSupport: "none",
+      loadFails: true,
+      fileReaderBehavior: "error",
+    });
+    const file = new File([new Uint8Array([0xff, 0xd8, 0xff])], "blocked.jpg", {
+      type: "image/jpeg",
+    });
+    const notReadable = new DOMException(
+      "The requested file could not be read, typically due to permission problems that have occurred after a reference to a file was acquired.",
+      "NotReadableError",
+    );
+    vi.spyOn(file, "arrayBuffer").mockRejectedValue(notReadable);
+    vi.spyOn(file, "stream").mockImplementation(() => {
+      throw notReadable;
+    });
+
+    let caught: unknown;
+    try {
+      await normalizeAvatarFile(file);
+    } catch (err) {
+      caught = err;
+    }
+
+    expect(caught).toBeInstanceOf(Error);
+    expect((caught as Error).message).toMatch(/could not access the selected photo/i);
+    expect((caught as Error & { cause?: unknown }).cause).toBe(notReadable);
+    expect(mocks.revokedUrls).toEqual(["blob:mock-1"]);
+  });
+
+  it("cancels an earlier attempt without leaking URLs when a concurrent selection supersedes it", async () => {
+    const mocks = setupBrowserImageMocks({
+      bitmapSupport: "options",
+      bitmapWidth: 1600,
+      bitmapHeight: 1200,
+      imgWidth: 1280,
+      imgHeight: 960,
+    });
+
+    let releaseStaleRead!: () => void;
+    const staleFile = new File([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], "stale.jpg", {
+      type: "image/jpeg",
+    });
+    vi.spyOn(staleFile, "arrayBuffer").mockImplementation(
+      () =>
+        new Promise<ArrayBuffer>((resolve) => {
+          releaseStaleRead = () => resolve(new Uint8Array([0xff, 0xd8, 0xff, 0xe0]).buffer);
+        }),
+    );
+
+    const freshFile = new File([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], "fresh.jpg", {
+      type: "image/jpeg",
+    });
+
+    let currentAttempt = 1;
+    const stalePromise = normalizeAvatarFile(staleFile, {
+      attemptId: 1,
+      isCancelled: () => currentAttempt !== 1,
+    });
+
+    currentAttempt = 2;
+    const freshResult = await normalizeAvatarFile(freshFile, {
+      attemptId: 2,
+      isCancelled: () => currentAttempt !== 2,
+    });
+
+    releaseStaleRead();
+    await expect(stalePromise).rejects.toThrow(/cancelled/i);
+    expect(freshResult.objectUrl).toBe("blob:mock-1");
+    expect(mocks.createObjectURL).toHaveBeenCalledTimes(1);
+  });
+
+  it("handles stale or cancelled upload attempts cleanly without leaking URLs", async () => {
+    const mocks = setupBrowserImageMocks({
+      bitmapSupport: "options",
+      bitmapWidth: 2000,
+      bitmapHeight: 1500,
+    });
+    const file = new File([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], "stale.jpg", {
+      type: "image/jpeg",
+    });
+
+    let cancelled = false;
+    vi.spyOn(file, "arrayBuffer").mockImplementation(async () => {
+      cancelled = true; // Simulate newer selection or component unmount during read
+      return new Uint8Array([0xff, 0xd8, 0xff, 0xe0]).buffer;
+    });
+
+    await expect(
+      normalizeAvatarFile(file, {
+        attemptId: 42,
+        isCancelled: () => cancelled,
+      }),
+    ).rejects.toThrow(/cancelled/i);
     expect(mocks.createObjectURL).not.toHaveBeenCalled();
+  });
+
+  it("gates cropper touch interaction based on media load status and applying state", () => {
+    expect(canInteractWithCropper("loaded", false)).toBe(true);
+    expect(canInteractWithCropper("loading", false)).toBe(false);
+    expect(canInteractWithCropper("error", false)).toBe(false);
+    expect(canInteractWithCropper("loaded", true)).toBe(false);
   });
 
   it("handles FileReader abort and error cleanly without hanging or leaking URLs", async () => {
@@ -755,5 +1027,190 @@ describe("Mobile Image Normalization & Object URL Lifecycle", () => {
       second.objectUrl,
       third.objectUrl,
     ]);
+  });
+
+  it("defers file input value reset until after async normalization settles in AvatarPicker", async () => {
+    const fs = await import("node:fs");
+    const path = await import("node:path");
+    const pickerSource = fs.readFileSync(
+      path.resolve(__dirname, "../components/avatar-picker.tsx"),
+      "utf8",
+    );
+
+    const processIdx = pickerSource.indexOf("await processSelectedFile(");
+    const finallyIdx = pickerSource.indexOf("} finally {", processIdx);
+    const resetIdx = pickerSource.indexOf("input.value = \"\"", finallyIdx);
+
+    expect(processIdx).toBeGreaterThan(-1);
+    expect(finallyIdx).toBeGreaterThan(processIdx);
+    expect(resetIdx).toBeGreaterThan(finallyIdx);
+  });
+
+  it("validates recovered canvas output signature against expected MIME", async () => {
+    setupBrowserImageMocks({
+      bitmapSupport: "options",
+      bitmapWidth: 1600,
+      bitmapHeight: 1200,
+      fileReaderBehavior: "error",
+    });
+
+    // Override canvas.toBlob to produce PNG magic bytes while declared output is image/jpeg.
+    const origCreateElement = document.createElement;
+    vi.spyOn(document, "createElement").mockImplementation((tag: string) => {
+      const el = origCreateElement(tag) as unknown as HTMLCanvasElement;
+      if (tag === "canvas") {
+        (el as unknown as { toBlob: (cb: (b: Blob | null) => void, mime?: string) => void }).toBlob = (
+          cb,
+          mime = "image/jpeg",
+        ) => {
+          const pngHeader = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+          cb(new Blob([pngHeader], { type: mime }));
+        };
+      }
+      return el;
+    });
+
+    const file = new File([new Uint8Array([0xff, 0xd8, 0xff])], "recovered.jpg", {
+      type: "image/jpeg",
+    });
+    vi.spyOn(file, "arrayBuffer").mockRejectedValue(
+      new DOMException("NotReadableError", "NotReadableError"),
+    );
+    vi.spyOn(file, "stream").mockImplementation(() => {
+      throw new DOMException("NotReadableError", "NotReadableError");
+    });
+
+    await expect(normalizeAvatarFile(file)).rejects.toThrow(/stage: verify/i);
+  });
+});
+
+describe("File System Access API Picker Integration", () => {
+  it("selects file-system-access only in a secure context when showOpenFilePicker is supported", () => {
+    const pickerFn = vi.fn();
+
+    vi.stubGlobal("window", {
+      isSecureContext: true,
+      showOpenFilePicker: pickerFn,
+    });
+    expect(getAvatarPickerCapabilities()).toEqual({
+      pickerType: "file-system-access",
+      isSecureContext: true,
+      hasShowOpenFilePicker: true,
+      showOpenFilePicker: pickerFn,
+    });
+
+    vi.stubGlobal("window", {
+      isSecureContext: false,
+      showOpenFilePicker: pickerFn,
+    });
+    expect(getAvatarPickerCapabilities()).toEqual({
+      pickerType: "html-input",
+      isSecureContext: false,
+      hasShowOpenFilePicker: true,
+      showOpenFilePicker: pickerFn,
+    });
+
+    // iOS Safari / browsers without showOpenFilePicker fall back to html-input.
+    vi.stubGlobal("window", {
+      isSecureContext: true,
+    });
+    expect(getAvatarPickerCapabilities()).toEqual({
+      pickerType: "html-input",
+      isSecureContext: true,
+      hasShowOpenFilePicker: false,
+      showOpenFilePicker: undefined,
+    });
+  });
+
+  it("handles native picker cancellation cleanly without errors", async () => {
+    const abortPicker = vi.fn().mockRejectedValue(
+      new DOMException("The user aborted a request.", "AbortError"),
+    );
+    await expect(pickAvatarFileWithFileSystemAccess(abortPicker, 1)).resolves.toEqual({
+      status: "cancelled",
+    });
+    expect(abortPicker).toHaveBeenCalledWith(AVATAR_OPEN_FILE_PICKER_OPTIONS);
+
+    const emptyPicker = vi.fn().mockResolvedValue([]);
+    await expect(pickAvatarFileWithFileSystemAccess(emptyPicker, 2)).resolves.toEqual({
+      status: "cancelled",
+    });
+  });
+
+  it("reports stage: file-handle with preserved cause when fileHandle.getFile() fails", async () => {
+    const permissionErr = new DOMException("Permission denied", "NotAllowedError");
+    const pickerFn = vi.fn().mockResolvedValue([
+      {
+        getFile: vi.fn().mockRejectedValue(permissionErr),
+      },
+    ]);
+
+    let caught: unknown;
+    try {
+      await pickAvatarFileWithFileSystemAccess(pickerFn, 3);
+    } catch (err) {
+      caught = err;
+    }
+
+    expect(caught).toBeInstanceOf(Error);
+    expect((caught as Error).message).toMatch(/stage: file-handle/i);
+    expect((caught as Error & { cause?: unknown }).cause).toBe(permissionErr);
+  });
+
+  it("reads, validates, and normalizes a JPEG returned via fileHandle.getFile()", async () => {
+    setupBrowserImageMocks({
+      bitmapSupport: "options",
+      bitmapWidth: 2048,
+      bitmapHeight: 1536,
+      imgWidth: 1280,
+      imgHeight: 960,
+    });
+
+    const validJpeg = new File(
+      [new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10])],
+      "android-doc.jpg",
+      { type: "image/jpeg" },
+    );
+    const pickerFn = vi.fn().mockResolvedValue([
+      {
+        getFile: vi.fn().mockResolvedValue(validJpeg),
+      },
+    ]);
+
+    const picked = await pickAvatarFileWithFileSystemAccess(pickerFn, 4);
+    expect(picked).toEqual({ status: "selected", file: validJpeg });
+    expect(pickerFn).toHaveBeenCalledWith({
+      multiple: false,
+      excludeAcceptAllOption: true,
+      types: [
+        {
+          description: "Images (JPEG, PNG, WebP)",
+          accept: {
+            "image/jpeg": [".jpg", ".jpeg"],
+            "image/png": [".png"],
+            "image/webp": [".webp"],
+          },
+        },
+      ],
+    });
+
+    if (picked.status !== "selected") throw new Error("Expected selected file");
+    const normalized = await normalizeAvatarFile(picked.file, {
+      attemptId: 4,
+      pickerType: "file-system-access",
+    });
+    expect(normalized.width).toBe(1280);
+    expect(normalized.height).toBe(960);
+    expect(normalized.objectUrl).toBe("blob:mock-1");
+
+    // Existing validation still rejects unsupported files even if returned by getFile().
+    const spoofedGif = new File(
+      [new Uint8Array([0x47, 0x49, 0x46, 0x38, 0x39, 0x61])],
+      "spoof.jpg",
+      { type: "image/jpeg" },
+    );
+    await expect(
+      normalizeAvatarFile(spoofedGif, { pickerType: "file-system-access" }),
+    ).rejects.toThrow(/Unsupported file content/i);
   });
 });

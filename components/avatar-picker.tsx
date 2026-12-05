@@ -8,9 +8,13 @@ import {
   AVATAR_PRESETS,
   type AvatarCropArea,
   AvatarData,
+  type AvatarPickerType,
   createCroppedAvatarDataUrl,
+  getAvatarPickerCapabilities,
   getDefaultAvatarForName,
+  logAvatarDiagnostics,
   normalizeAvatarFile,
+  pickAvatarFileWithFileSystemAccess,
   revokeAvatarObjectUrl,
 } from "@/lib/avatar";
 import { Avatar } from "@/components/avatar";
@@ -26,6 +30,7 @@ export function AvatarPicker({ name, value, onChange }: AvatarPickerProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const pendingCropUrlRef = useRef<string | null>(null);
   const uploadAttemptRef = useRef(0);
+  const isPickingFileRef = useRef(false);
   const isMountedRef = useRef(true);
   const [isProcessing, setIsProcessing] = useState(false);
   const [isLoadingPhoto, setIsLoadingPhoto] = useState(false);
@@ -69,6 +74,58 @@ export function AvatarPicker({ name, value, onChange }: AvatarPickerProps) {
     revokeUrlAfterUnmount(currentUrl);
   };
 
+  const processSelectedFile = async (
+    file: File,
+    pickerType: AvatarPickerType,
+    attempt: number,
+  ) => {
+    let nextUrl: string | null = null;
+    setError("");
+    setIsLoadingPhoto(true);
+
+    try {
+      const normalized = await normalizeAvatarFile(file, {
+        attemptId: attempt,
+        pickerType,
+        isCancelled: () => !isMountedRef.current || attempt !== uploadAttemptRef.current,
+      });
+      nextUrl = normalized.objectUrl;
+
+      if (!isMountedRef.current || attempt !== uploadAttemptRef.current) {
+        logAvatarDiagnostics("picker:stale-upload-discarded", {
+          attemptId: attempt,
+          pickerType,
+        });
+        return;
+      }
+
+      const previousUrl = pendingCropUrlRef.current;
+      pendingCropUrlRef.current = nextUrl;
+      setPendingCropUrl(nextUrl);
+      nextUrl = null;
+      revokeUrlAfterUnmount(previousUrl);
+    } catch (err) {
+      if (!isMountedRef.current || attempt !== uploadAttemptRef.current) {
+        logAvatarDiagnostics("picker:stale-error-ignored", {
+          attemptId: attempt,
+          pickerType,
+        });
+        return;
+      }
+      const message =
+        err instanceof Error
+          ? err.message
+          : "Could not load selected image. Try another JPEG, PNG, or WebP photo.";
+      setError(message);
+      toast.error(message);
+    } finally {
+      revokeAvatarObjectUrl(nextUrl);
+      if (isMountedRef.current && attempt === uploadAttemptRef.current) {
+        setIsLoadingPhoto(false);
+      }
+    }
+  };
+
   const handlePhotoSelect = async (
     event: React.ChangeEvent<HTMLInputElement>,
   ) => {
@@ -80,39 +137,57 @@ export function AvatarPicker({ name, value, onChange }: AvatarPickerProps) {
     }
 
     const attempt = ++uploadAttemptRef.current;
-    let nextUrl: string | null = null;
-    setError("");
-    setIsLoadingPhoto(true);
-
     try {
-      const normalized = await normalizeAvatarFile(file);
-      nextUrl = normalized.objectUrl;
-
-      if (!isMountedRef.current || attempt !== uploadAttemptRef.current) return;
-
-      const previousUrl = pendingCropUrlRef.current;
-      pendingCropUrlRef.current = nextUrl;
-      setPendingCropUrl(nextUrl);
-      nextUrl = null;
-      revokeUrlAfterUnmount(previousUrl);
-    } catch (err) {
-      if (!isMountedRef.current || attempt !== uploadAttemptRef.current) return;
-      const message =
-        err instanceof Error
-          ? err.message
-          : "Could not load selected image. Try another JPEG, PNG, or WebP photo.";
-      setError(message);
-      toast.error(message);
+      await processSelectedFile(file, "html-input", attempt);
     } finally {
       input.value = "";
       if (fileInputRef.current) {
         fileInputRef.current.value = "";
       }
-      revokeAvatarObjectUrl(nextUrl);
-      if (isMountedRef.current && attempt === uploadAttemptRef.current) {
-        setIsLoadingPhoto(false);
-      }
     }
+  };
+
+  const handleUploadButtonClick = () => {
+    if (isProcessing || isLoadingPhoto || isPickingFileRef.current) return;
+
+    const capabilities = getAvatarPickerCapabilities();
+    logAvatarDiagnostics("picker:select-start", {
+      pickerType: capabilities.pickerType,
+      isSecureContext: capabilities.isSecureContext,
+      hasShowOpenFilePicker: capabilities.hasShowOpenFilePicker,
+    });
+
+    if (
+      capabilities.pickerType !== "file-system-access" ||
+      !capabilities.showOpenFilePicker
+    ) {
+      fileInputRef.current?.click();
+      return;
+    }
+
+    const attempt = ++uploadAttemptRef.current;
+    isPickingFileRef.current = true;
+    setError("");
+
+    // Invoke showOpenFilePicker synchronously inside the click handler to keep transient user activation.
+    void pickAvatarFileWithFileSystemAccess(capabilities.showOpenFilePicker, attempt)
+      .then(async (pickResult) => {
+        if (!isMountedRef.current || attempt !== uploadAttemptRef.current) return;
+        if (pickResult.status === "cancelled") return;
+        await processSelectedFile(pickResult.file, "file-system-access", attempt);
+      })
+      .catch((err) => {
+        if (!isMountedRef.current || attempt !== uploadAttemptRef.current) return;
+        const message =
+          err instanceof Error
+            ? err.message
+            : "Could not access selected image. Try another JPEG, PNG, or WebP photo.";
+        setError(message);
+        toast.error(message);
+      })
+      .finally(() => {
+        isPickingFileRef.current = false;
+      });
   };
 
   const handleApplyCrop = async (croppedAreaPixels: AvatarCropArea) => {
@@ -163,7 +238,7 @@ export function AvatarPicker({ name, value, onChange }: AvatarPickerProps) {
           <button
             type="button"
             disabled={isProcessing || isLoadingPhoto}
-            onClick={() => fileInputRef.current?.click()}
+            onClick={handleUploadButtonClick}
             className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted/60 px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted active:scale-95 disabled:opacity-50"
           >
             <ImagePlus className="h-3.5 w-3.5" />
