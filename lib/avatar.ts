@@ -785,6 +785,9 @@ const ALLOWED_AVATAR_MIME_TYPES = new Set([
   "image/webp",
 ]);
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+const MAX_NORMALIZED_DIMENSION = 1280;
+const NORMALIZE_QUALITY = 0.84;
+const ALPHA_SAMPLE_SIZE = 64;
 const TARGET_AVATAR_SIZE = 288;
 const MAX_DATA_URL_LENGTH = 180_000;
 
@@ -795,8 +798,34 @@ export interface AvatarCropArea {
   height: number;
 }
 
+export interface NormalizedAvatarResult {
+  objectUrl: string;
+  width: number;
+  height: number;
+  originalWidth: number;
+  originalHeight: number;
+  mimeType: string;
+  byteSize: number;
+  decodeMethod: "bitmap" | "html-image";
+}
+
+function logAvatarDiagnostics(
+  stage: string,
+  metadata: Record<string, unknown>,
+): void {
+  if (process.env.NODE_ENV !== "development") return;
+  console.debug(`[avatar:${stage}]`, metadata);
+}
+
 export function validateAvatarFile(file: File): void {
-  if (!ALLOWED_AVATAR_MIME_TYPES.has(file.type)) {
+  const mimeType = file.type.trim().toLowerCase();
+  const hasSupportedExtension = /\.(jpe?g|png|webp)$/i.test(file.name);
+  const hasSupportedMime =
+    ALLOWED_AVATAR_MIME_TYPES.has(mimeType) || mimeType === "image/jpg";
+
+  // Some mobile file providers omit MIME metadata for valid JPEG/PNG/WebP files.
+  // Only fall back to the filename extension when MIME type is empty.
+  if (!hasSupportedMime && !(mimeType === "" && hasSupportedExtension)) {
     throw new Error("Please select a JPEG, PNG, or WebP image.");
   }
 
@@ -809,13 +838,302 @@ export function validateAvatarFile(file: File): void {
   }
 }
 
-function loadHtmlImage(src: string): Promise<HTMLImageElement> {
-  return new Promise<HTMLImageElement>((resolve, reject) => {
-    const image = new window.Image();
-    image.onload = () => resolve(image);
-    image.onerror = () => reject(new Error("Could not load selected image."));
-    image.src = src;
+export function computeNormalizedDimensions(
+  width: number,
+  height: number,
+  maxDimension = MAX_NORMALIZED_DIMENSION,
+): { width: number; height: number } {
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+    throw new Error("Selected image has invalid dimensions.");
+  }
+
+  const longestSide = Math.max(width, height);
+  if (longestSide <= maxDimension) {
+    return {
+      width: Math.max(1, Math.round(width)),
+      height: Math.max(1, Math.round(height)),
+    };
+  }
+
+  const scale = maxDimension / longestSide;
+  return {
+    width: Math.max(1, Math.round(width * scale)),
+    height: Math.max(1, Math.round(height * scale)),
+  };
+}
+
+/**
+ * Decode an image source with onload fallback for mobile browsers (such as iOS Safari)
+ * where HTMLImageElement.decode() may reject even when the image loads cleanly.
+ */
+export async function loadAvatarImage(src: string): Promise<HTMLImageElement> {
+  if (typeof window === "undefined") {
+    throw new Error("Image processing is only available in the browser.");
+  }
+
+  const image = new window.Image();
+  image.decoding = "async";
+
+  // Register listeners before setting src so cached/blob loads never race ahead.
+  const loadPromise = new Promise<void>((resolve, reject) => {
+    image.onload = () => resolve();
+    image.onerror = () => reject(new Error("Image decoding failed."));
   });
+  // Prevent transient unhandled rejections if onerror fires before decode() settles.
+  loadPromise.catch(() => {});
+
+  image.src = src;
+
+  try {
+    if (typeof image.decode === "function") {
+      try {
+        await image.decode();
+      } catch {
+        await loadPromise;
+      }
+    } else {
+      await loadPromise;
+    }
+  } catch {
+    throw new Error(
+      "Could not load selected image. Try another JPEG, PNG, or WebP photo.",
+    );
+  }
+
+  const width = image.naturalWidth || image.width;
+  const height = image.naturalHeight || image.height;
+  if (!width || !height) {
+    throw new Error(
+      "Could not load selected image. The file may be corrupted or unsupported.",
+    );
+  }
+
+  return image;
+}
+
+async function decodeWithImageBitmap(file: File): Promise<ImageBitmap | null> {
+  if (typeof createImageBitmap !== "function") {
+    return null;
+  }
+
+  try {
+    let bitmap: ImageBitmap;
+    try {
+      bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+    } catch {
+      // Older mobile browsers may support single-argument createImageBitmap only.
+      bitmap = await createImageBitmap(file);
+    }
+
+    if (!bitmap || bitmap.width <= 0 || bitmap.height <= 0) {
+      bitmap?.close?.();
+      return null;
+    }
+
+    return bitmap;
+  } catch {
+    return null;
+  }
+}
+
+function fileMayHaveTransparency(file: File): boolean {
+  const mimeType = file.type.trim().toLowerCase();
+  if (mimeType === "image/png" || mimeType === "image/webp") return true;
+  if (mimeType === "") return /\.(png|webp)$/i.test(file.name);
+  return false;
+}
+
+function hasTransparentPixels(source: CanvasImageSource): boolean {
+  const sampleCanvas = document.createElement("canvas");
+  sampleCanvas.width = ALPHA_SAMPLE_SIZE;
+  sampleCanvas.height = ALPHA_SAMPLE_SIZE;
+
+  try {
+    const ctx = sampleCanvas.getContext("2d");
+    if (!ctx) return false;
+    ctx.clearRect(0, 0, ALPHA_SAMPLE_SIZE, ALPHA_SAMPLE_SIZE);
+    ctx.drawImage(source, 0, 0, ALPHA_SAMPLE_SIZE, ALPHA_SAMPLE_SIZE);
+    const { data } = ctx.getImageData(0, 0, ALPHA_SAMPLE_SIZE, ALPHA_SAMPLE_SIZE);
+    for (let i = 3; i < data.length; i += 4) {
+      if (data[i] < 255) return true;
+    }
+    return false;
+  } catch {
+    return false;
+  } finally {
+    sampleCanvas.width = 0;
+    sampleCanvas.height = 0;
+  }
+}
+
+function dataUrlToBlob(dataUrl: string): Blob {
+  const [header, base64] = dataUrl.split(",");
+  if (!header || !base64) {
+    throw new Error("Could not process selected image.");
+  }
+  const mimeMatch = /data:([^;]+);base64/i.exec(header);
+  const mimeType = mimeMatch?.[1] ?? "image/jpeg";
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new Blob([bytes], { type: mimeType });
+}
+
+async function canvasToBlob(
+  canvas: HTMLCanvasElement,
+  mimeType: string,
+  quality: number,
+): Promise<Blob> {
+  if (typeof canvas.toBlob === "function") {
+    const blob = await new Promise<Blob | null>((resolve) => {
+      try {
+        canvas.toBlob((result) => resolve(result), mimeType, quality);
+      } catch {
+        resolve(null);
+      }
+    });
+    if (blob && blob.size > 0) {
+      return blob;
+    }
+  }
+
+  return dataUrlToBlob(canvas.toDataURL(mimeType, quality));
+}
+
+/**
+ * Validate, decode, normalize orientation/dimensions (<= 1280px), and produce
+ * a lightweight Object URL safe for low-end mobile GPU textures and Cropper.
+ */
+export async function normalizeAvatarFile(
+  file: File,
+): Promise<NormalizedAvatarResult> {
+  validateAvatarFile(file);
+
+  if (typeof window === "undefined" || typeof document === "undefined") {
+    throw new Error("Image processing is only available in the browser.");
+  }
+
+  const fileMime = file.type.trim().toLowerCase() || "unknown";
+  logAvatarDiagnostics("normalize:start", {
+    mimeType: fileMime,
+    fileSize: file.size,
+  });
+
+  let bitmap: ImageBitmap | null = null;
+  let rawObjectUrl: string | null = null;
+  let normalizedUrl: string | null = null;
+  const canvas = document.createElement("canvas");
+
+  try {
+    let source: CanvasImageSource;
+    let originalWidth = 0;
+    let originalHeight = 0;
+    let decodeMethod: "bitmap" | "html-image" = "bitmap";
+
+    bitmap = await decodeWithImageBitmap(file);
+    if (bitmap) {
+      source = bitmap;
+      originalWidth = bitmap.width;
+      originalHeight = bitmap.height;
+    } else {
+      decodeMethod = "html-image";
+      rawObjectUrl = URL.createObjectURL(file);
+      const img = await loadAvatarImage(rawObjectUrl);
+      source = img;
+      originalWidth = img.naturalWidth || img.width;
+      originalHeight = img.naturalHeight || img.height;
+    }
+
+    const { width, height } = computeNormalizedDimensions(
+      originalWidth,
+      originalHeight,
+    );
+
+    canvas.width = width;
+    canvas.height = height;
+
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      throw new Error("Canvas image processing is unavailable.");
+    }
+
+    const preserveAlpha =
+      fileMayHaveTransparency(file) && hasTransparentPixels(source);
+    const outputMime = preserveAlpha ? "image/png" : "image/jpeg";
+
+    if (!preserveAlpha) {
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, width, height);
+    }
+
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(source, 0, 0, width, height);
+
+    // Release full-resolution decode buffers immediately after drawing.
+    bitmap?.close?.();
+    bitmap = null;
+    if (rawObjectUrl) {
+      URL.revokeObjectURL(rawObjectUrl);
+      rawObjectUrl = null;
+    }
+
+    const normalizedBlob = await canvasToBlob(
+      canvas,
+      outputMime,
+      NORMALIZE_QUALITY,
+    );
+    normalizedUrl = URL.createObjectURL(normalizedBlob);
+
+    await loadAvatarImage(normalizedUrl);
+
+    const result: NormalizedAvatarResult = {
+      objectUrl: normalizedUrl,
+      width,
+      height,
+      originalWidth,
+      originalHeight,
+      mimeType: normalizedBlob.type || outputMime,
+      byteSize: normalizedBlob.size,
+      decodeMethod,
+    };
+
+    normalizedUrl = null;
+    logAvatarDiagnostics("normalize:ready", {
+      decodeMethod: result.decodeMethod,
+      originalWidth: result.originalWidth,
+      originalHeight: result.originalHeight,
+      normalizedWidth: result.width,
+      normalizedHeight: result.height,
+      outputMime: result.mimeType,
+      normalizedBytes: result.byteSize,
+    });
+
+    return result;
+  } catch (err) {
+    if (normalizedUrl) {
+      URL.revokeObjectURL(normalizedUrl);
+    }
+    logAvatarDiagnostics("normalize:error", {
+      mimeType: fileMime,
+      fileSize: file.size,
+      error: err instanceof Error ? err.message : "Unknown error",
+    });
+    throw err instanceof Error
+      ? err
+      : new Error(
+          "Could not load selected image. Try another JPEG, PNG, or WebP photo.",
+        );
+  } finally {
+    bitmap?.close?.();
+    if (rawObjectUrl) {
+      URL.revokeObjectURL(rawObjectUrl);
+    }
+    canvas.width = 0;
+    canvas.height = 0;
+  }
 }
 
 function encodeAvatarCanvas(canvas: HTMLCanvasElement): string {
@@ -838,7 +1156,7 @@ export async function createCroppedAvatarDataUrl(
   imageSrc: string,
   croppedAreaPixels: AvatarCropArea,
 ): Promise<string> {
-  const img = await loadHtmlImage(imageSrc);
+  const img = await loadAvatarImage(imageSrc);
   const sourceWidth = img.naturalWidth || img.width;
   const sourceHeight = img.naturalHeight || img.height;
 
@@ -889,29 +1207,20 @@ export async function createCroppedAvatarDataUrl(
 }
 
 export async function processUploadedAvatarFile(file: File): Promise<string> {
-  validateAvatarFile(file);
-
-  const objectUrl = URL.createObjectURL(file);
+  const normalized = await normalizeAvatarFile(file);
 
   try {
-    const img = await loadHtmlImage(objectUrl);
-    const sourceWidth = img.naturalWidth || img.width;
-    const sourceHeight = img.naturalHeight || img.height;
-    if (!sourceWidth || !sourceHeight) {
-      throw new Error("Selected image has invalid dimensions.");
-    }
+    const cropSize = Math.min(normalized.width, normalized.height);
+    const offsetX = Math.floor((normalized.width - cropSize) / 2);
+    const offsetY = Math.floor((normalized.height - cropSize) / 2);
 
-    const cropSize = Math.min(sourceWidth, sourceHeight);
-    const offsetX = Math.floor((sourceWidth - cropSize) / 2);
-    const offsetY = Math.floor((sourceHeight - cropSize) / 2);
-
-    return await createCroppedAvatarDataUrl(objectUrl, {
+    return await createCroppedAvatarDataUrl(normalized.objectUrl, {
       x: offsetX,
       y: offsetY,
       width: cropSize,
       height: cropSize,
     });
   } finally {
-    URL.revokeObjectURL(objectUrl);
+    URL.revokeObjectURL(normalized.objectUrl);
   }
 }

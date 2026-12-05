@@ -15,38 +15,33 @@ interface AvatarCropModalProps {
   onConfirm: (croppedAreaPixels: AvatarCropArea) => void;
 }
 
-export function AvatarCropModal({
-  isOpen,
+interface AvatarCropModalContentProps {
+  imageSrc: string;
+  isApplying: boolean;
+  onCancel: () => void;
+  onConfirm: (croppedAreaPixels: AvatarCropArea) => void;
+}
+
+function AvatarCropModalContent({
   imageSrc,
-  isApplying = false,
+  isApplying,
   onCancel,
   onConfirm,
-}: AvatarCropModalProps) {
+}: AvatarCropModalContentProps) {
   const [crop, setCrop] = useState({ x: 0, y: 0 });
   const [zoom, setZoom] = useState(1);
   const [croppedAreaPixels, setCroppedAreaPixels] = useState<Area | null>(null);
   const [isVisible, setIsVisible] = useState(false);
-
-  useBackHandler(isOpen, () => {
-    if (!isApplying) onCancel();
-  });
+  const [mediaStatus, setMediaStatus] = useState<"loading" | "loaded" | "error">(
+    "loading",
+  );
 
   useEffect(() => {
-    if (!isOpen || !imageSrc) {
-      setIsVisible(false);
-      return;
-    }
-
-    setCrop({ x: 0, y: 0 });
-    setZoom(1);
-    setCroppedAreaPixels(null);
-
     const rafId = requestAnimationFrame(() => {
       setIsVisible(true);
     });
-
     return () => cancelAnimationFrame(rafId);
-  }, [isOpen, imageSrc]);
+  }, []);
 
   const handleCropComplete = useCallback(
     (_croppedArea: Area, nextCroppedAreaPixels: Area) => {
@@ -55,12 +50,16 @@ export function AvatarCropModal({
     [],
   );
 
-  if (!isOpen || !imageSrc || typeof document === "undefined") {
-    return null;
-  }
+  const handleMediaLoaded = useCallback(() => {
+    setMediaStatus("loaded");
+  }, []);
+
+  const handleMediaError = useCallback(() => {
+    setMediaStatus("error");
+  }, []);
 
   const handleApply = () => {
-    if (!croppedAreaPixels || isApplying) return;
+    if (mediaStatus !== "loaded" || !croppedAreaPixels || isApplying) return;
     onConfirm(croppedAreaPixels);
   };
 
@@ -70,19 +69,23 @@ export function AvatarCropModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="avatar-crop-title"
+      onTouchStart={(e) => e.stopPropagation()}
+      onTouchMove={(e) => e.stopPropagation()}
+      onTouchEnd={(e) => e.stopPropagation()}
+      onTouchCancel={(e) => e.stopPropagation()}
     >
       {/* Backdrop */}
       <div
-        className="absolute inset-0 bg-black/70 transition-opacity duration-150"
+        className="absolute inset-0 bg-black/75 transition-opacity duration-150"
         style={{ opacity: isVisible ? 1 : 0 }}
         onClick={() => {
           if (!isApplying) onCancel();
         }}
       />
 
-      {/* Modal Card — avoid scale() transform so react-easy-crop measures a stable box */}
+      {/* Modal Card — solid popover surface without backdrop-filter or scale() so low-end mobile GPUs render Cropper cleanly */}
       <div
-        className="surface-glass relative z-10 flex w-full max-w-md flex-col overflow-hidden rounded-t-3xl border border-border/80 shadow-2xl safe-bottom transition-opacity duration-150 sm:rounded-2xl"
+        className="relative z-10 flex w-full max-w-md flex-col overflow-hidden rounded-t-3xl border border-border/80 bg-popover text-popover-foreground shadow-2xl safe-bottom transition-opacity duration-150 sm:rounded-2xl"
         style={{ opacity: isVisible ? 1 : 0 }}
       >
         {/* Header */}
@@ -109,9 +112,12 @@ export function AvatarCropModal({
           </button>
         </div>
 
-        {/* Stable Crop Area */}
+        {/* Stable Touch-Isolated Crop Area */}
         <div className="px-4 pt-4">
-          <div className="relative h-[280px] w-full overflow-hidden rounded-2xl border border-border/70 bg-[#0E111D] sm:h-[310px]">
+          <div
+            className="relative h-[280px] w-full touch-none select-none overflow-hidden rounded-2xl border border-border/70 bg-[#0E111D] sm:h-[310px]"
+            style={{ touchAction: "none" }}
+          >
             <Cropper
               image={imageSrc}
               crop={crop}
@@ -121,11 +127,49 @@ export function AvatarCropModal({
               showGrid={false}
               minZoom={1}
               maxZoom={3}
-              objectFit="contain"
+              objectFit="cover"
               onCropChange={setCrop}
               onZoomChange={setZoom}
               onCropComplete={handleCropComplete}
+              onMediaLoaded={handleMediaLoaded}
+              classes={{
+                containerClassName: "touch-none select-none",
+                cropAreaClassName: "touch-none select-none",
+                mediaClassName: "touch-none select-none",
+              }}
+              style={{
+                containerStyle: { touchAction: "none" },
+                cropAreaStyle: { touchAction: "none" },
+                mediaStyle: {
+                  touchAction: "none",
+                  userSelect: "none",
+                  WebkitUserSelect: "none",
+                  WebkitTouchCallout: "none",
+                },
+              }}
+              mediaProps={{
+                alt: "Selected profile photo",
+                draggable: false,
+                onError: handleMediaError,
+              }}
             />
+
+            {mediaStatus === "loading" && (
+              <div className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 bg-[#0E111D]/90 text-white">
+                <Loader2 className="h-6 w-6 animate-spin" />
+                <span className="text-xs text-white/75">Loading photo...</span>
+              </div>
+            )}
+
+            {mediaStatus === "error" && (
+              <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 bg-[#0E111D] px-6 text-center text-white">
+                <X className="h-6 w-6 text-rose-300" />
+                <p className="text-sm font-medium">Photo could not be displayed</p>
+                <p className="text-xs text-white/70">
+                  Close this window and choose another JPEG, PNG, or WebP photo.
+                </p>
+              </div>
+            )}
           </div>
         </div>
 
@@ -178,7 +222,7 @@ export function AvatarCropModal({
           </button>
           <button
             type="button"
-            disabled={!croppedAreaPixels || isApplying}
+            disabled={mediaStatus !== "loaded" || !croppedAreaPixels || isApplying}
             onClick={handleApply}
             className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-primary py-2.5 text-sm font-semibold text-primary-foreground shadow-sm transition-opacity hover:opacity-95 active:scale-[0.99] disabled:opacity-50"
           >
@@ -198,5 +242,31 @@ export function AvatarCropModal({
       </div>
     </div>,
     document.body,
+  );
+}
+
+export function AvatarCropModal({
+  isOpen,
+  imageSrc,
+  isApplying = false,
+  onCancel,
+  onConfirm,
+}: AvatarCropModalProps) {
+  useBackHandler(isOpen, () => {
+    if (!isApplying) onCancel();
+  });
+
+  if (!isOpen || !imageSrc || typeof document === "undefined") {
+    return null;
+  }
+
+  return (
+    <AvatarCropModalContent
+      key={imageSrc}
+      imageSrc={imageSrc}
+      isApplying={isApplying}
+      onCancel={onCancel}
+      onConfirm={onConfirm}
+    />
   );
 }
