@@ -1,8 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   AVATAR_PRESETS,
+  computeNormalizedDimensions,
+  createCroppedAvatarDataUrl,
   getDefaultAvatarForName,
   getNiceAvatarConfig,
+  loadAvatarImage,
+  normalizeAvatarFile,
+  processUploadedAvatarFile,
   validateAvatarFile,
 } from "../lib/avatar";
 import {
@@ -10,6 +15,193 @@ import {
   createBackup,
   parseBackupWithPreferences,
 } from "../lib/store";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+function setupBrowserImageMocks(options?: {
+  imgWidth?: number;
+  imgHeight?: number;
+  decodeRejects?: boolean;
+  loadFails?: boolean;
+  transparentAlpha?: boolean;
+  bitmapSupport?: "options" | "single-arg" | "none";
+  bitmapWidth?: number;
+  bitmapHeight?: number;
+}) {
+  const {
+    imgWidth = 4000,
+    imgHeight = 3000,
+    decodeRejects = false,
+    loadFails = false,
+    transparentAlpha = false,
+    bitmapSupport = "options",
+    bitmapWidth = 4000,
+    bitmapHeight = 3000,
+  } = options ?? {};
+
+  const createdCanvases: Array<{ width: number; height: number }> = [];
+  const drawCalls: Array<{
+    dx: number;
+    dy: number;
+    dw: number;
+    dh: number;
+    sx?: number;
+    sy?: number;
+    sw?: number;
+    sh?: number;
+  }> = [];
+  const encodedMimes: string[] = [];
+  const revokedUrls: string[] = [];
+  let urlCounter = 0;
+
+  const createObjectURL = vi.fn(() => `blob:mock-${++urlCounter}`);
+  const revokeObjectURL = vi.fn((url: string) => {
+    revokedUrls.push(url);
+  });
+
+  vi.stubGlobal("URL", {
+    createObjectURL,
+    revokeObjectURL,
+  });
+
+  class MockImage {
+    decoding = "auto";
+    naturalWidth = 0;
+    naturalHeight = 0;
+    width = 0;
+    height = 0;
+    onload: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    private _src = "";
+
+    get src() {
+      return this._src;
+    }
+
+    set src(value: string) {
+      this._src = value;
+      queueMicrotask(() => {
+        if (loadFails) {
+          this.onerror?.();
+          return;
+        }
+        this.naturalWidth = imgWidth;
+        this.naturalHeight = imgHeight;
+        this.width = imgWidth;
+        this.height = imgHeight;
+        this.onload?.();
+      });
+    }
+
+    decode() {
+      return new Promise<void>((resolve, reject) => {
+        queueMicrotask(() => {
+          if (loadFails || decodeRejects) {
+            reject(new Error("decode() rejected"));
+            return;
+          }
+          this.naturalWidth = imgWidth;
+          this.naturalHeight = imgHeight;
+          this.width = imgWidth;
+          this.height = imgHeight;
+          resolve();
+        });
+      });
+    }
+  }
+
+  vi.stubGlobal("window", { Image: MockImage });
+
+  const createElement = vi.fn((tag: string) => {
+    if (tag !== "canvas") return {};
+    const canvasObj = {
+      width: 0,
+      height: 0,
+      getContext: vi.fn(() => ({
+        fillStyle: "",
+        imageSmoothingEnabled: false,
+        imageSmoothingQuality: "low",
+        clearRect: vi.fn(),
+        fillRect: vi.fn(),
+        drawImage: vi.fn((...args: unknown[]) => {
+          if (args.length === 9) {
+            drawCalls.push({
+              sx: Number(args[1]),
+              sy: Number(args[2]),
+              sw: Number(args[3]),
+              sh: Number(args[4]),
+              dx: Number(args[5]),
+              dy: Number(args[6]),
+              dw: Number(args[7]),
+              dh: Number(args[8]),
+            });
+          } else {
+            drawCalls.push({
+              dx: Number(args[1]),
+              dy: Number(args[2]),
+              dw: Number(args[3]),
+              dh: Number(args[4]),
+            });
+          }
+        }),
+        getImageData: vi.fn(() => ({
+          data: transparentAlpha
+            ? new Uint8ClampedArray([255, 255, 255, 0])
+            : new Uint8ClampedArray([255, 255, 255, 255]),
+        })),
+      })),
+      toBlob: vi.fn((cb: (blob: Blob | null) => void, mime = "image/jpeg") => {
+        encodedMimes.push(mime);
+        cb(new Blob([new Uint8Array(128)], { type: mime }));
+      }),
+      toDataURL: vi.fn((mime = "image/webp") => {
+        encodedMimes.push(mime);
+        return `data:${mime};base64,AAAA`;
+      }),
+    };
+    createdCanvases.push(canvasObj);
+    return canvasObj;
+  });
+
+  vi.stubGlobal("document", { createElement });
+
+  const bitmapClose = vi.fn();
+  const bitmapCalls: Array<unknown[]> = [];
+
+  if (bitmapSupport === "none") {
+    vi.stubGlobal("createImageBitmap", undefined);
+  } else {
+    const mockCreateImageBitmap = vi.fn(async (...args: unknown[]) => {
+      bitmapCalls.push(args);
+      if (bitmapSupport === "single-arg" && args.length > 1) {
+        throw new TypeError("Options not supported");
+      }
+      if (loadFails) {
+        throw new Error("Corrupt bitmap");
+      }
+      return {
+        width: bitmapWidth,
+        height: bitmapHeight,
+        close: bitmapClose,
+      };
+    });
+    vi.stubGlobal("createImageBitmap", mockCreateImageBitmap);
+  }
+
+  return {
+    bitmapCalls,
+    bitmapClose,
+    createdCanvases,
+    createObjectURL,
+    drawCalls,
+    encodedMimes,
+    revokeObjectURL,
+    revokedUrls,
+  };
+}
 
 describe("Avatar Upload Validation & Persistence", () => {
   it("accepts valid JPEG, PNG, and WebP files under 10 MB", () => {
@@ -40,6 +232,24 @@ describe("Avatar Upload Validation & Persistence", () => {
     expect(() => validateAvatarFile(gif)).toThrow(/JPEG, PNG, or WebP/i);
     expect(() => validateAvatarFile(empty)).toThrow(/empty/i);
     expect(() => validateAvatarFile(huge)).toThrow(/10 MB/i);
+  });
+
+  it("accepts supported extensions when mobile providers omit MIME metadata", () => {
+    const jpeg = new File([new Uint8Array(512)], "camera-photo.jpg", { type: "" });
+    const png = new File([new Uint8Array(512)], "camera-photo.png", { type: "" });
+    const webp = new File([new Uint8Array(512)], "camera-photo.webp", { type: "" });
+
+    expect(() => validateAvatarFile(jpeg)).not.toThrow();
+    expect(() => validateAvatarFile(png)).not.toThrow();
+    expect(() => validateAvatarFile(webp)).not.toThrow();
+  });
+
+  it("rejects unsupported MIME types even when the filename has a supported extension", () => {
+    const unsupported = new File([new Uint8Array(512)], "photo.jpg", {
+      type: "image/heic",
+    });
+
+    expect(() => validateAvatarFile(unsupported)).toThrow(/JPEG, PNG, or WebP/i);
   });
 
   it("preserves cropped WebP and JPEG avatar data URLs through Backup & Restore", () => {
@@ -178,5 +388,161 @@ describe("React Nice Avatar Gallery Variety & Compatibility", () => {
     expect(priya.shirtColor).toBe("#06B6D4");
     expect(zoya.sex).toBe("woman");
     expect(zoya.hatStyle).toBe("turban");
+  });
+});
+
+describe("Mobile Image Normalization & Object URL Lifecycle", () => {
+  it("downscales large landscape and portrait images to <= 1280px without upscaling small images", () => {
+    expect(computeNormalizedDimensions(4000, 3000)).toEqual({
+      width: 1280,
+      height: 960,
+    });
+    expect(computeNormalizedDimensions(3000, 4000)).toEqual({
+      width: 960,
+      height: 1280,
+    });
+    expect(computeNormalizedDimensions(640, 480)).toEqual({
+      width: 640,
+      height: 480,
+    });
+    expect(() => computeNormalizedDimensions(0, 100)).toThrow(/invalid dimensions/i);
+  });
+
+  it("normalizes 12MP+ photos via createImageBitmap with orientation and releases buffers", async () => {
+    const mocks = setupBrowserImageMocks({
+      bitmapSupport: "options",
+      bitmapWidth: 4032,
+      bitmapHeight: 3024,
+      imgWidth: 1280,
+      imgHeight: 960,
+    });
+
+    const file = new File([new Uint8Array(2048)], "12mp.jpg", {
+      type: "image/jpeg",
+    });
+
+    const result = await normalizeAvatarFile(file);
+
+    expect(mocks.bitmapCalls[0]?.[1]).toEqual({ imageOrientation: "from-image" });
+    expect(mocks.bitmapClose).toHaveBeenCalledTimes(1);
+    expect(result.width).toBe(1280);
+    expect(result.height).toBe(960);
+    expect(result.originalWidth).toBe(4032);
+    expect(result.originalHeight).toBe(3024);
+    expect(result.decodeMethod).toBe("bitmap");
+    expect(result.mimeType).toBe("image/jpeg");
+    expect(result.objectUrl).toBe("blob:mock-1");
+    expect(mocks.createdCanvases[0].width).toBe(0);
+    expect(mocks.createdCanvases[0].height).toBe(0);
+    expect(mocks.revokedUrls).toEqual([]);
+  });
+
+  it("falls back to single-argument createImageBitmap and preserves PNG transparency", async () => {
+    const mocks = setupBrowserImageMocks({
+      bitmapSupport: "single-arg",
+      bitmapWidth: 1600,
+      bitmapHeight: 1600,
+      imgWidth: 1280,
+      imgHeight: 1280,
+      transparentAlpha: true,
+    });
+
+    const file = new File([new Uint8Array(1024)], "logo.png", {
+      type: "image/png",
+    });
+
+    const result = await normalizeAvatarFile(file);
+
+    expect(mocks.bitmapCalls).toHaveLength(2);
+    expect(mocks.bitmapCalls[1]).toHaveLength(1);
+    expect(result.width).toBe(1280);
+    expect(result.height).toBe(1280);
+    expect(result.mimeType).toBe("image/png");
+  });
+
+  it("falls back to HTMLImageElement load event when createImageBitmap is unavailable and decode() rejects", async () => {
+    const mocks = setupBrowserImageMocks({
+      bitmapSupport: "none",
+      decodeRejects: true,
+      imgWidth: 2560,
+      imgHeight: 1920,
+    });
+
+    const file = new File([new Uint8Array(1024)], "safari-photo.jpg", {
+      type: "image/jpeg",
+    });
+
+    const result = await normalizeAvatarFile(file);
+
+    expect(result.decodeMethod).toBe("html-image");
+    expect(result.width).toBe(1280);
+    expect(result.height).toBe(960);
+    // Raw object URL (blob:mock-1) must be revoked after drawing; normalized URL (blob:mock-2) stays alive for Cropper.
+    expect(mocks.revokedUrls).toEqual(["blob:mock-1"]);
+    expect(result.objectUrl).toBe("blob:mock-2");
+  });
+
+  it("revokes object URLs and throws a clear error for unreadable/corrupt images", async () => {
+    const mocks = setupBrowserImageMocks({
+      bitmapSupport: "none",
+      loadFails: true,
+    });
+
+    const file = new File([new Uint8Array(256)], "corrupt.jpg", {
+      type: "image/jpeg",
+    });
+
+    await expect(normalizeAvatarFile(file)).rejects.toThrow(
+      /Could not load selected image/i,
+    );
+    expect(mocks.revokedUrls).toEqual(["blob:mock-1"]);
+  });
+
+  it("loads image safely via loadAvatarImage when decode() rejects before onload", async () => {
+    setupBrowserImageMocks({
+      decodeRejects: true,
+      imgWidth: 800,
+      imgHeight: 600,
+    });
+
+    const img = await loadAvatarImage("blob:test-src");
+    expect(img.naturalWidth).toBe(800);
+    expect(img.naturalHeight).toBe(600);
+  });
+
+  it("crops using normalized coordinates and outputs 288x288 avatar data URLs while revoking temporary URLs", async () => {
+    const mocks = setupBrowserImageMocks({
+      bitmapSupport: "options",
+      bitmapWidth: 2560,
+      bitmapHeight: 1920,
+      imgWidth: 1280,
+      imgHeight: 960,
+    });
+
+    const croppedDataUrl = await createCroppedAvatarDataUrl("blob:normalized", {
+      x: 160,
+      y: 0,
+      width: 960,
+      height: 960,
+    });
+
+    expect(croppedDataUrl.startsWith("data:image/webp;base64,")).toBe(true);
+    expect(mocks.drawCalls[0]).toEqual({
+      sx: 160,
+      sy: 0,
+      sw: 960,
+      sh: 960,
+      dx: 0,
+      dy: 0,
+      dw: 288,
+      dh: 288,
+    });
+
+    const file = new File([new Uint8Array(1024)], "portrait.jpg", {
+      type: "image/jpeg",
+    });
+    const uploadedDataUrl = await processUploadedAvatarFile(file);
+    expect(uploadedDataUrl.startsWith("data:image/webp;base64,")).toBe(true);
+    expect(mocks.revokedUrls).toContain("blob:mock-1");
   });
 });
