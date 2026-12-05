@@ -796,7 +796,14 @@ export interface AvatarCropArea {
 }
 
 export function validateAvatarFile(file: File): void {
-  if (!ALLOWED_AVATAR_MIME_TYPES.has(file.type)) {
+  const mimeType = file.type.trim().toLowerCase();
+  const hasSupportedExtension = /\\.(jpe?g|png|webp)$/i.test(file.name);
+  const hasSupportedMime =
+    ALLOWED_AVATAR_MIME_TYPES.has(mimeType) || mimeType === "image/jpg";
+
+  // Some mobile file providers return an empty MIME type for otherwise valid
+  // JPEG/PNG/WebP files. Only use the filename as a fallback in that case.
+  if (!hasSupportedMime && !(mimeType === "" && hasSupportedExtension)) {
     throw new Error("Please select a JPEG, PNG, or WebP image.");
   }
 
@@ -809,13 +816,43 @@ export function validateAvatarFile(file: File): void {
   }
 }
 
-function loadHtmlImage(src: string): Promise<HTMLImageElement> {
-  return new Promise<HTMLImageElement>((resolve, reject) => {
-    const image = new window.Image();
-    image.onload = () => resolve(image);
-    image.onerror = () => reject(new Error("Could not load selected image."));
-    image.src = src;
-  });
+/**
+ * Decode an image source before handing it to the cropper or canvas.
+ * This prevents the crop modal from opening with a broken/undecodable source.
+ */
+export async function loadAvatarImage(src: string): Promise<HTMLImageElement> {
+  if (typeof window === "undefined") {
+    throw new Error("Image processing is only available in the browser.");
+  }
+
+  const image = new window.Image();
+  image.decoding = "async";
+  image.src = src;
+
+  try {
+    if (typeof image.decode === "function") {
+      await image.decode();
+    } else {
+      await new Promise<void>((resolve, reject) => {
+        image.onload = () => resolve();
+        image.onerror = () => reject(new Error("Image decoding failed."));
+      });
+    }
+  } catch {
+    throw new Error(
+      "Could not load selected image. Try another JPEG, PNG, or WebP photo.",
+    );
+  }
+
+  const width = image.naturalWidth || image.width;
+  const height = image.naturalHeight || image.height;
+  if (!width || !height) {
+    throw new Error(
+      "Could not load selected image. The file may be corrupted or unsupported.",
+    );
+  }
+
+  return image;
 }
 
 function encodeAvatarCanvas(canvas: HTMLCanvasElement): string {
@@ -838,7 +875,7 @@ export async function createCroppedAvatarDataUrl(
   imageSrc: string,
   croppedAreaPixels: AvatarCropArea,
 ): Promise<string> {
-  const img = await loadHtmlImage(imageSrc);
+  const img = await loadAvatarImage(imageSrc);
   const sourceWidth = img.naturalWidth || img.width;
   const sourceHeight = img.naturalHeight || img.height;
 
@@ -894,7 +931,7 @@ export async function processUploadedAvatarFile(file: File): Promise<string> {
   const objectUrl = URL.createObjectURL(file);
 
   try {
-    const img = await loadHtmlImage(objectUrl);
+    const img = await loadAvatarImage(objectUrl);
     const sourceWidth = img.naturalWidth || img.width;
     const sourceHeight = img.naturalHeight || img.height;
     if (!sourceWidth || !sourceHeight) {
