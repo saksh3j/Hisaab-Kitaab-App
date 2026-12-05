@@ -827,16 +827,27 @@ export async function loadAvatarImage(src: string): Promise<HTMLImageElement> {
 
   const image = new window.Image();
   image.decoding = "async";
+
+  // Register handlers before assigning src. Some mobile browsers can complete
+  // cached/blob image loads before a later onload listener is attached.
+  const loadPromise = new Promise<void>((resolve, reject) => {
+    image.onload = () => resolve();
+    image.onerror = () => reject(new Error("Image decoding failed."));
+  });
+
   image.src = src;
 
   try {
     if (typeof image.decode === "function") {
-      await image.decode();
+      try {
+        await image.decode();
+      } catch {
+        // Safari/iOS can reject decode() even when the image subsequently
+        // loads successfully. Trust the actual load event in that case.
+        await loadPromise;
+      }
     } else {
-      await new Promise<void>((resolve, reject) => {
-        image.onload = () => resolve();
-        image.onerror = () => reject(new Error("Image decoding failed."));
-      });
+      await loadPromise;
     }
   } catch {
     throw new Error(
