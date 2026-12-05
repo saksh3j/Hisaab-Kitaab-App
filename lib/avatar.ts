@@ -797,7 +797,7 @@ export interface AvatarCropArea {
 
 export function validateAvatarFile(file: File): void {
   const mimeType = file.type.trim().toLowerCase();
-  const hasSupportedExtension = /\\.(jpe?g|png|webp)$/i.test(file.name);
+  const hasSupportedExtension = /\.(jpe?g|png|webp)$/i.test(file.name);
   const hasSupportedMime =
     ALLOWED_AVATAR_MIME_TYPES.has(mimeType) || mimeType === "image/jpg";
 
