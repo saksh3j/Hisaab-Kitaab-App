@@ -1,16 +1,19 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, ImagePlus, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import {
   AVATAR_BG_COLORS,
   AVATAR_PRESETS,
+  type AvatarCropArea,
   AvatarData,
+  createCroppedAvatarDataUrl,
   getDefaultAvatarForName,
-  processUploadedAvatarFile,
+  validateAvatarFile,
 } from "@/lib/avatar";
 import { Avatar } from "@/components/avatar";
+import { AvatarCropModal } from "@/components/avatar-crop-modal";
 
 interface AvatarPickerProps {
   name: string;
@@ -20,8 +23,23 @@ interface AvatarPickerProps {
 
 export function AvatarPicker({ name, value, onChange }: AvatarPickerProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const pendingCropUrlRef = useRef<string | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const [error, setError] = useState("");
+  const [pendingCropUrl, setPendingCropUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    pendingCropUrlRef.current = pendingCropUrl;
+  }, [pendingCropUrl]);
+
+  useEffect(() => {
+    return () => {
+      if (pendingCropUrlRef.current) {
+        URL.revokeObjectURL(pendingCropUrlRef.current);
+        pendingCropUrlRef.current = null;
+      }
+    };
+  }, []);
 
   const fallbackPreset = getDefaultAvatarForName(name || "User");
   const activeBgColor =
@@ -37,18 +55,46 @@ export function AvatarPicker({ name, value, onChange }: AvatarPickerProps) {
         ? fallbackPreset.presetId
         : AVATAR_PRESETS[0];
 
-  const handlePhotoSelect = async (
-    event: React.ChangeEvent<HTMLInputElement>,
-  ) => {
+  const closeCropModal = () => {
+    setPendingCropUrl((current) => {
+      if (current) URL.revokeObjectURL(current);
+      return null;
+    });
+  };
+
+  const handlePhotoSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
 
     setError("");
+    try {
+      validateAvatarFile(file);
+      const nextUrl = URL.createObjectURL(file);
+      setPendingCropUrl((previous) => {
+        if (previous) URL.revokeObjectURL(previous);
+        return nextUrl;
+      });
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : "Failed to load selected image.";
+      setError(message);
+      toast.error(message);
+    }
+  };
+
+  const handleApplyCrop = async (croppedAreaPixels: AvatarCropArea) => {
+    if (!pendingCropUrl || isProcessing) return;
+
+    setError("");
     setIsProcessing(true);
     try {
-      const dataUrl = await processUploadedAvatarFile(file);
+      const dataUrl = await createCroppedAvatarDataUrl(
+        pendingCropUrl,
+        croppedAreaPixels,
+      );
       onChange({ kind: "upload", dataUrl });
+      closeCropModal();
     } catch (err) {
       const message =
         err instanceof Error ? err.message : "Failed to process image.";
@@ -182,6 +228,14 @@ export function AvatarPicker({ name, value, onChange }: AvatarPickerProps) {
           );
         })}
       </div>
+
+      <AvatarCropModal
+        isOpen={pendingCropUrl !== null}
+        imageSrc={pendingCropUrl}
+        isApplying={isProcessing}
+        onCancel={closeCropModal}
+        onConfirm={handleApplyCrop}
+      />
     </div>
   );
 }

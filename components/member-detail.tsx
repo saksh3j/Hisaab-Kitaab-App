@@ -18,6 +18,12 @@ import {
   resolveTransactionCategory,
   roundMoney,
 } from "@/lib/store";
+import {
+  type LedgerStatementKind,
+  type LedgerSummary,
+  buildLedgerStatementData,
+  formatStatementDate,
+} from "@/lib/ledger-statement";
 import { Avatar } from "./avatar";
 import { MonthFilterSheet } from "./month-filter-sheet";
 import { AddMemberModal } from "./add-member-modal";
@@ -247,491 +253,48 @@ export function MemberDetail({
     }
   }, [monthOptions, selectedMonth]);
 
-  const createPdfDocument = async () => {
-    if (typeof window === "undefined") return;
-    const { default: jsPDF } = await import("jspdf");
-    const doc = new jsPDF({ unit: "pt", format: "a4" });
-    const pageWidth = doc.internal.pageSize.getWidth();
-    const pageHeight = doc.internal.pageSize.getHeight();
-    const margin = 40;
-    const contentWidth = pageWidth - margin * 2;
-    const footerY = pageHeight - 24;
-    const generatedAt = new Date();
-    const generatedTimestamp = new Intl.DateTimeFormat("en-IN", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-      hour: "numeric",
-      minute: "2-digit",
-      hour12: true,
-    }).format(generatedAt);
-    const fileTimestamp = `${generatedAt.getFullYear()}-${String(
-      generatedAt.getMonth() + 1,
-    ).padStart(
-      2,
-      "0",
-    )}-${String(generatedAt.getDate()).padStart(2, "0")}_${String(
-      generatedAt.getHours(),
-    ).padStart(2, "0")}-${String(generatedAt.getMinutes()).padStart(2, "0")}`;
-    const pdfCurrencyFormatter = new Intl.NumberFormat("en-IN", {
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 2,
+  const createPdfDocument = async (
+    kind: LedgerStatementKind = "ledger",
+    clearanceDate?: string,
+  ) => {
+    if (typeof window === "undefined") return null;
+
+    const statement = buildLedgerStatementData({
+      member,
+      categories,
+      senderName: userName.trim() || "Hisaab Kitaab User",
+      kind,
+      clearanceDate,
     });
-    const formatPdfDate = (value: string) =>
-      new Date(value).toLocaleDateString("en-IN", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-      });
-    const formatPdfCurrency = (value: number) =>
-      `Rs. ${pdfCurrencyFormatter.format(Math.abs(roundMoney(value)))}`;
-    const formatSignedPdfCurrency = (value: number) =>
-      `${value >= 0 ? "+" : "-"} ${formatPdfCurrency(value)}`;
-    const cleanText = (value: string) =>
-      value.replace(/\s+/g, " ").trim() || "-";
-    const columns = [
-      { key: "date", label: "Date", width: 62 },
-      { key: "note", label: "Note", width: 148 },
-      { key: "category", label: "Category", width: 70 },
-      { key: "credit", label: "Credit (+)", width: 75 },
-      { key: "debit", label: "Debit (-)", width: 75 },
-      { key: "balance", label: "After this", width: 85 },
-    ] as const;
-    const columnX = columns.reduce<Record<string, number>>(
-      (acc, column, idx) => {
-        acc[column.key] =
-          idx === 0
-            ? margin
-            : acc[columns[idx - 1].key] + columns[idx - 1].width;
-        return acc;
-      },
-      {},
+
+    const { generateLedgerPdf } = await import(
+      "@/components/pdf/generate-ledger-pdf"
     );
-    const sortedTransactions = [...member.transactions].sort(
-      (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
-    );
-    const balanceAfterTransaction = new Map<string, number>();
-    let runningBalance = 0;
-
-    [...member.transactions]
-      .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
-      .forEach((transaction) => {
-        if (!isTransactionCleared(transaction)) {
-          runningBalance = roundMoney(
-            runningBalance +
-              (transaction.type === "lena"
-                ? transaction.amount
-                : -transaction.amount),
-          );
-        }
-
-        balanceAfterTransaction.set(transaction.id, runningBalance);
-      });
-    const tableBottomY = pageHeight - 62;
-    const balanceLabel = balance >= 0 ? "Lena" : "Dena";
-    const balanceColor: [number, number, number] =
-      balance >= 0 ? [22, 163, 74] : [220, 38, 38];
-
-    const drawSummaryCard = (
-      x: number,
-      y: number,
-      width: number,
-      title: string,
-      value: string,
-      color: [number, number, number],
-    ) => {
-      doc.setFillColor(248, 250, 252);
-      doc.setDrawColor(226, 232, 240);
-      doc.roundedRect(x, y, width, 62, 12, 12, "FD");
-      doc.setFont("helvetica", "normal");
-      doc.setFontSize(9);
-      doc.setTextColor(100, 116, 139);
-      doc.text(title, x + 14, y + 18);
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(16);
-      doc.setTextColor(color[0], color[1], color[2]);
-      doc.text(value, x + 14, y + 42);
-    };
-
-    const drawTableHeader = (y: number) => {
-      doc.setFillColor(15, 23, 42);
-      doc.rect(margin, y, contentWidth, 26, "F");
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(9);
-      doc.setTextColor(255, 255, 255);
-      columns.forEach((column, idx) => {
-        const textX =
-          column.key === "credit" ||
-          column.key === "debit" ||
-          column.key === "balance"
-            ? columnX[column.key] + column.width - 10
-            : columnX[column.key] + 10;
-        doc.text(column.label, textX, y + 17, {
-          align:
-            column.key === "credit" ||
-            column.key === "debit" ||
-            column.key === "balance"
-              ? "right"
-              : "left",
-        });
-        if (idx < columns.length - 1) {
-          doc.setDrawColor(51, 65, 85);
-          doc.line(
-            columnX[column.key] + column.width,
-            y,
-            columnX[column.key] + column.width,
-            y + 26,
-          );
-        }
-      });
-    };
-
-    const drawPageFrame = (pageNumber: number, withSummary: boolean) => {
-      doc.setFillColor(15, 23, 42);
-      doc.rect(0, 0, pageWidth, 84, "F");
-      doc.setTextColor(255, 255, 255);
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(22);
-      doc.text("Hisaab Kitaab", margin, 36);
-      doc.setFont("helvetica", "normal");
-      doc.setFontSize(10);
-      doc.text(`Member ledger for ${member.name}`, margin, 56);
-      doc.text(`Generated at ${generatedTimestamp}`, pageWidth - margin, 36, {
-        align: "right",
-      });
-      doc.text(`Page ${pageNumber}`, pageWidth - margin, 56, {
-        align: "right",
-      });
-
-      doc.setTextColor(15, 23, 42);
-      doc.setFont("helvetica", "normal");
-      doc.setFontSize(10);
-      doc.text(`Member: ${member.name}`, margin, 108);
-      doc.text(
-        clearedCount > 0
-          ? `Open: ${activeCount} / Cleared: ${clearedCount}`
-          : `Transactions: ${member.transactions.length}`,
-        margin,
-        124,
-      );
-      if (member.email) {
-        doc.text(`Email: ${member.email}`, pageWidth - margin, 108, {
-          align: "right",
-        });
-      }
-
-      if (withSummary) {
-        const gap = 12;
-        const cardWidth = (contentWidth - gap * 2) / 3;
-        const summaryY = 146;
-        drawSummaryCard(
-          margin,
-          summaryY,
-          cardWidth,
-          `Net Balance (${balanceLabel})`,
-          formatSignedPdfCurrency(balance),
-          balanceColor,
-        );
-        drawSummaryCard(
-          margin + cardWidth + gap,
-          summaryY,
-          cardWidth,
-          "Total Credit",
-          `+ ${formatPdfCurrency(totalLena)}`,
-          [22, 163, 74],
-        );
-        drawSummaryCard(
-          margin + (cardWidth + gap) * 2,
-          summaryY,
-          cardWidth,
-          "Total Debit",
-          `- ${formatPdfCurrency(totalDena)}`,
-          [220, 38, 38],
-        );
-        drawTableHeader(232);
-        return 258;
-      }
-
-      drawTableHeader(146);
-      return 172;
-    };
-
-    const ensureTableSpace = (requiredHeight: number, currentY: number) => {
-      if (currentY + requiredHeight <= tableBottomY) {
-        return currentY;
-      }
-
-      doc.addPage();
-      pageNumber += 1;
-      return drawPageFrame(pageNumber, false);
-    };
-
-    const drawTransactionRow = (
-      transaction: Transaction,
-      rowIndex: number,
-      y: number,
-    ) => {
-      const categoryLabel =
-        resolveTransactionCategory(transaction, categories)?.label ?? "General";
-      const transactionNote = isTransactionCleared(transaction)
-        ? `${cleanText(transaction.description)} [Cleared]`
-        : cleanText(transaction.description);
-      const noteLines = doc.splitTextToSize(
-        transactionNote,
-        columns[1].width - 20,
-      );
-      const rowHeight = Math.max(34, noteLines.length * 12 + 14);
-      const centeredY = y + rowHeight / 2 + 3;
-      const noteY = y + 18;
-      const creditText =
-        transaction.type === "lena"
-          ? `+ ${formatPdfCurrency(transaction.amount)}`
-          : "—";
-      const debitText =
-        transaction.type === "dena"
-          ? `- ${formatPdfCurrency(transaction.amount)}`
-          : "—";
-      const balanceAfter = balanceAfterTransaction.get(transaction.id) ?? 0;
-      const balanceAfterText = isTransactionCleared(transaction)
-        ? "Cleared"
-        : balanceAfter === 0
-          ? "Settled"
-          : `${balanceAfter > 0 ? "+" : "-"} ${formatPdfCurrency(
-              balanceAfter,
-            )}`;
-
-      if (isTransactionCleared(transaction)) {
-        doc.setFillColor(236, 253, 245);
-        doc.rect(margin, y, contentWidth, rowHeight, "F");
-      } else if (rowIndex % 2 === 0) {
-        doc.setFillColor(248, 250, 252);
-        doc.rect(margin, y, contentWidth, rowHeight, "F");
-      }
-
-      doc.setDrawColor(226, 232, 240);
-      doc.rect(margin, y, contentWidth, rowHeight);
-      columns.slice(0, -1).forEach((column) => {
-        doc.line(
-          columnX[column.key] + column.width,
-          y,
-          columnX[column.key] + column.width,
-          y + rowHeight,
-        );
-      });
-
-      doc.setFont("helvetica", "normal");
-      doc.setFontSize(9);
-      doc.setTextColor(
-        isTransactionCleared(transaction) ? 71 : 15,
-        isTransactionCleared(transaction) ? 85 : 23,
-        isTransactionCleared(transaction) ? 105 : 42,
-      );
-      doc.text(formatPdfDate(transaction.date), columnX.date + 10, centeredY);
-      doc.text(categoryLabel, columnX.category + 10, centeredY);
-      doc.text(noteLines, columnX.note + 10, noteY);
-
-      doc.setFont("helvetica", "bold");
-      doc.setTextColor(
-        isTransactionCleared(transaction)
-          ? 71
-          : transaction.type === "lena"
-            ? 22
-            : 148,
-        isTransactionCleared(transaction)
-          ? 85
-          : transaction.type === "lena"
-            ? 163
-            : 163,
-        isTransactionCleared(transaction)
-          ? 105
-          : transaction.type === "lena"
-            ? 74
-            : 184,
-      );
-      doc.text(creditText, columnX.credit + columns[3].width - 10, centeredY, {
-        align: "right",
-      });
-
-      doc.setTextColor(
-        isTransactionCleared(transaction)
-          ? 71
-          : transaction.type === "dena"
-            ? 220
-            : 148,
-        isTransactionCleared(transaction)
-          ? 85
-          : transaction.type === "dena"
-            ? 38
-            : 163,
-        isTransactionCleared(transaction)
-          ? 105
-          : transaction.type === "dena"
-            ? 38
-            : 184,
-      );
-      doc.text(debitText, columnX.debit + columns[4].width - 10, centeredY, {
-        align: "right",
-      });
-
-      doc.setTextColor(
-        isTransactionCleared(transaction)
-          ? 71
-          : balanceAfter >= 0
-            ? 22
-            : 220,
-        isTransactionCleared(transaction)
-          ? 85
-          : balanceAfter >= 0
-            ? 163
-            : 38,
-        isTransactionCleared(transaction)
-          ? 105
-          : balanceAfter >= 0
-            ? 74
-            : 38,
-      );
-      doc.text(
-        balanceAfterText,
-        columnX.balance + columns[5].width - 10,
-        centeredY,
-        { align: "right" },
-      );
-
-      return y + rowHeight;
-    };
-
-    const drawTotalsSection = (y: number) => {
-      const totalsRowHeight = 34;
-      const netRowHeight = 42;
-      let nextY = ensureTableSpace(totalsRowHeight + netRowHeight + 12, y);
-
-      doc.setFillColor(226, 232, 240);
-      doc.rect(margin, nextY, contentWidth, totalsRowHeight, "F");
-      doc.setDrawColor(203, 213, 225);
-      doc.rect(margin, nextY, contentWidth, totalsRowHeight);
-      columns.slice(0, -1).forEach((column) => {
-        doc.line(
-          columnX[column.key] + column.width,
-          nextY,
-          columnX[column.key] + column.width,
-          nextY + totalsRowHeight,
-        );
-      });
-
-      const totalsY = nextY + totalsRowHeight / 2 + 3;
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(10);
-      doc.setTextColor(15, 23, 42);
-      doc.text("TOTAL", columnX.note + 10, totalsY);
-      doc.setFont("helvetica", "normal");
-      doc.setFontSize(9);
-      doc.setTextColor(71, 85, 105);
-      doc.text(
-        clearedCount > 0
-          ? `${activeCount} active / ${clearedCount} cleared`
-          : `${sortedTransactions.length} entries`,
-        columnX.category + 10,
-        totalsY,
-      );
-
-      doc.setFont("helvetica", "bold");
-      doc.setTextColor(22, 163, 74);
-      doc.text(
-        `+ ${formatPdfCurrency(totalLena)}`,
-        columnX.credit + columns[3].width - 10,
-        totalsY,
-        { align: "right" },
-      );
-      doc.setTextColor(220, 38, 38);
-      doc.text(
-        `- ${formatPdfCurrency(totalDena)}`,
-        columnX.debit + columns[4].width - 10,
-        totalsY,
-        { align: "right" },
-      );
-      doc.setTextColor(balanceColor[0], balanceColor[1], balanceColor[2]);
-      doc.text(
-        formatSignedPdfCurrency(balance),
-        columnX.balance + columns[5].width - 10,
-        totalsY,
-        { align: "right" },
-      );
-
-      nextY += totalsRowHeight + 10;
-
-      doc.setFillColor(248, 250, 252);
-      doc.setDrawColor(226, 232, 240);
-      doc.roundedRect(margin, nextY, contentWidth, netRowHeight, 12, 12, "FD");
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(10);
-      doc.setTextColor(71, 85, 105);
-      doc.text("NET BALANCE", margin + 14, nextY + 18);
-      doc.setFontSize(16);
-      doc.setTextColor(balanceColor[0], balanceColor[1], balanceColor[2]);
-      doc.text(
-        `${formatSignedPdfCurrency(balance)} (${balanceLabel.toUpperCase()})`,
-        pageWidth - margin - 14,
-        nextY + 28,
-        { align: "right" },
-      );
-
-      return nextY + netRowHeight;
-    };
-
-    let pageNumber = 1;
-    let yPos = drawPageFrame(pageNumber, true);
-
-    if (sortedTransactions.length === 0) {
-      doc.setDrawColor(226, 232, 240);
-      doc.rect(margin, yPos, contentWidth, 42);
-      doc.setFont("helvetica", "normal");
-      doc.setFontSize(10);
-      doc.setTextColor(100, 116, 139);
-      doc.text("No transactions recorded yet.", margin + 12, yPos + 26);
-    } else {
-      sortedTransactions.forEach((transaction, index) => {
-        const noteLines = doc.splitTextToSize(
-          cleanText(transaction.description),
-          columns[1].width - 20,
-        );
-        const rowHeight = Math.max(34, noteLines.length * 12 + 14);
-        yPos = ensureTableSpace(rowHeight, yPos);
-        yPos = drawTransactionRow(transaction, index, yPos);
-      });
-
-      yPos = drawTotalsSection(yPos + 12);
-    }
-
-    const pageCount = doc.getNumberOfPages();
-    for (let page = 1; page <= pageCount; page += 1) {
-      doc.setPage(page);
-      doc.setDrawColor(226, 232, 240);
-      doc.line(margin, footerY - 10, pageWidth - margin, footerY - 10);
-      doc.setFont("helvetica", "normal");
-      doc.setFontSize(9);
-      doc.setTextColor(100, 116, 139);
-      doc.text(`Generated at ${generatedTimestamp}`, margin, footerY);
-      doc.text(`Page ${page} of ${pageCount}`, pageWidth - margin, footerY, {
-        align: "right",
-      });
-    }
-
-    return {
-      doc,
-      fileName: `${member.name.replace(/\s+/g, "_")}_hisaab_${fileTimestamp}.pdf`,
-      summary: {
-        totalLena: roundMoney(totalLena),
-        totalDena: roundMoney(totalDena),
-        balance: roundMoney(balance),
-      },
-    };
+    return generateLedgerPdf(statement);
   };
 
   const handleDownloadPdf = async () => {
-    const pdf = await createPdfDocument();
-    if (!pdf) return;
-    pdf.doc.save(pdf.fileName);
-    toast.success("Ledger download started.");
+    try {
+      const pdf = await createPdfDocument("ledger");
+      if (!pdf) return;
+
+      const url = URL.createObjectURL(pdf.blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = pdf.fileName;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      toast.success("Ledger download started.");
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "Unable to generate PDF.";
+      toast.error("Failed to generate PDF", {
+        description: message,
+        duration: 3000,
+      });
+    }
   };
 
   const sendLedgerToEmail = async (targetEmail: string) => {
@@ -749,11 +312,10 @@ export function MemberDetail({
     setEmailSentSuccess(false);
 
     try {
-      const pdf = await createPdfDocument();
+      const pdf = await createPdfDocument("ledger");
       if (!pdf) return false;
 
-      const pdfDataUri = pdf.doc.output("datauristring");
-      const pdfBase64 = pdfDataUri.split(",")[1];
+      const pdfBase64 = await pdf.getBase64();
 
       const response = await fetch("/api/send-ledger", {
         method: "POST",
@@ -763,6 +325,7 @@ export function MemberDetail({
         body: JSON.stringify({
           to: targetEmail,
           memberName: member.name,
+          senderName: userName.trim() || "Hisaab Kitaab User",
           fileName: pdf.fileName,
           pdfBase64,
           summary: pdf.summary,
@@ -858,7 +421,7 @@ export function MemberDetail({
     memberName: string;
     fileName: string;
     pdfBase64: string;
-    summary: { totalLena: number; totalDena: number; balance: number };
+    summary: LedgerSummary;
     senderName: string;
     clearanceDate: string;
   }) => {
@@ -934,14 +497,10 @@ export function MemberDetail({
       let emailPayload: Parameters<typeof sendClearanceEmail>[0] | null = null;
 
       if (hasValidEmail) {
-        const pdf = await createPdfDocument();
+        const clearanceDate = formatStatementDate(new Date());
+        const pdf = await createPdfDocument("clearance", clearanceDate);
         if (pdf) {
-          const pdfBase64 = pdf.doc.output("datauristring").split(",")[1];
-          const clearanceDate = new Intl.DateTimeFormat("en-IN", {
-            day: "2-digit",
-            month: "short",
-            year: "numeric",
-          }).format(new Date());
+          const pdfBase64 = await pdf.getBase64();
 
           emailPayload = {
             to: targetEmail,
