@@ -159,13 +159,21 @@ export function AddMemberModal({
   const isAvatarUnchanged =
     JSON.stringify(avatar ?? null) === JSON.stringify(initialAvatar ?? null);
 
+  const stopOwnTouchPropagation = (e: React.TouchEvent<HTMLDivElement>) => {
+    // Only stop touches whose DOM target is inside AddMemberModal; portaled dialogs
+    // (such as AvatarCropModal) mount on document.body and rely on document touch listeners.
+    if (e.target instanceof Node && e.currentTarget.contains(e.target)) {
+      e.stopPropagation();
+    }
+  };
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center"
-      onTouchStart={(e) => e.stopPropagation()}
-      onTouchMove={(e) => e.stopPropagation()}
-      onTouchEnd={(e) => e.stopPropagation()}
-      onTouchCancel={(e) => e.stopPropagation()}
+      onTouchStart={stopOwnTouchPropagation}
+      onTouchMove={stopOwnTouchPropagation}
+      onTouchEnd={stopOwnTouchPropagation}
+      onTouchCancel={stopOwnTouchPropagation}
     >
       <div
         ref={overlayRef}

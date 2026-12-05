@@ -2,10 +2,10 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import Cropper, { type Area } from "react-easy-crop";
+import Cropper, { type Area, type MediaSize } from "react-easy-crop";
 import { Check, Loader2, X, ZoomIn, ZoomOut } from "lucide-react";
 import { useBackHandler } from "@/hooks/use-back-handler";
-import type { AvatarCropArea } from "@/lib/avatar";
+import { type AvatarCropArea, logAvatarDiagnostics } from "@/lib/avatar";
 
 interface AvatarCropModalProps {
   isOpen: boolean;
@@ -50,13 +50,28 @@ function AvatarCropModalContent({
     [],
   );
 
-  const handleMediaLoaded = useCallback(() => {
+  const handleMediaLoaded = useCallback((mediaSize: MediaSize) => {
     setMediaStatus("loaded");
+    logAvatarDiagnostics("cropper:media-loaded", {
+      width: mediaSize.width,
+      height: mediaSize.height,
+      naturalWidth: mediaSize.naturalWidth,
+      naturalHeight: mediaSize.naturalHeight,
+    });
   }, []);
 
   const handleMediaError = useCallback(() => {
     setMediaStatus("error");
+    logAvatarDiagnostics("cropper:media-error", {
+      stage: "cropper-render",
+      error: "Cropper img element failed to display normalized image.",
+    });
   }, []);
+
+  const handleTouchRequest = useCallback(
+    () => mediaStatus === "loaded" && !isApplying,
+    [isApplying, mediaStatus],
+  );
 
   const handleApply = () => {
     if (mediaStatus !== "loaded" || !croppedAreaPixels || isApplying) return;
@@ -69,10 +84,6 @@ function AvatarCropModalContent({
       role="dialog"
       aria-modal="true"
       aria-labelledby="avatar-crop-title"
-      onTouchStart={(e) => e.stopPropagation()}
-      onTouchMove={(e) => e.stopPropagation()}
-      onTouchEnd={(e) => e.stopPropagation()}
-      onTouchCancel={(e) => e.stopPropagation()}
     >
       {/* Backdrop */}
       <div
@@ -132,6 +143,7 @@ function AvatarCropModalContent({
               onZoomChange={setZoom}
               onCropComplete={handleCropComplete}
               onMediaLoaded={handleMediaLoaded}
+              onTouchRequest={handleTouchRequest}
               classes={{
                 containerClassName: "touch-none select-none",
                 cropAreaClassName: "touch-none select-none",

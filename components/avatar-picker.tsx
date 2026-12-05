@@ -11,6 +11,7 @@ import {
   createCroppedAvatarDataUrl,
   getDefaultAvatarForName,
   normalizeAvatarFile,
+  revokeAvatarObjectUrl,
 } from "@/lib/avatar";
 import { Avatar } from "@/components/avatar";
 import { AvatarCropModal } from "@/components/avatar-crop-modal";
@@ -25,17 +26,20 @@ export function AvatarPicker({ name, value, onChange }: AvatarPickerProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const pendingCropUrlRef = useRef<string | null>(null);
   const uploadAttemptRef = useRef(0);
+  const isMountedRef = useRef(true);
   const [isProcessing, setIsProcessing] = useState(false);
   const [isLoadingPhoto, setIsLoadingPhoto] = useState(false);
   const [error, setError] = useState("");
   const [pendingCropUrl, setPendingCropUrl] = useState<string | null>(null);
 
   useEffect(() => {
+    isMountedRef.current = true;
     return () => {
+      isMountedRef.current = false;
       uploadAttemptRef.current += 1;
       const currentUrl = pendingCropUrlRef.current;
       pendingCropUrlRef.current = null;
-      if (currentUrl) URL.revokeObjectURL(currentUrl);
+      revokeAvatarObjectUrl(currentUrl);
     };
   }, []);
 
@@ -54,8 +58,8 @@ export function AvatarPicker({ name, value, onChange }: AvatarPickerProps) {
         : AVATAR_PRESETS[0];
 
   const revokeUrlAfterUnmount = (url: string | null) => {
-    if (!url) return;
-    window.setTimeout(() => URL.revokeObjectURL(url), 0);
+    if (!url || !url.startsWith("blob:")) return;
+    window.setTimeout(() => revokeAvatarObjectUrl(url), 0);
   };
 
   const closeCropModal = () => {
@@ -68,9 +72,12 @@ export function AvatarPicker({ name, value, onChange }: AvatarPickerProps) {
   const handlePhotoSelect = async (
     event: React.ChangeEvent<HTMLInputElement>,
   ) => {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file || isLoadingPhoto || isProcessing) return;
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    if (!file || isLoadingPhoto || isProcessing) {
+      input.value = "";
+      return;
+    }
 
     const attempt = ++uploadAttemptRef.current;
     let nextUrl: string | null = null;
@@ -81,7 +88,7 @@ export function AvatarPicker({ name, value, onChange }: AvatarPickerProps) {
       const normalized = await normalizeAvatarFile(file);
       nextUrl = normalized.objectUrl;
 
-      if (attempt !== uploadAttemptRef.current) return;
+      if (!isMountedRef.current || attempt !== uploadAttemptRef.current) return;
 
       const previousUrl = pendingCropUrlRef.current;
       pendingCropUrlRef.current = nextUrl;
@@ -89,6 +96,7 @@ export function AvatarPicker({ name, value, onChange }: AvatarPickerProps) {
       nextUrl = null;
       revokeUrlAfterUnmount(previousUrl);
     } catch (err) {
+      if (!isMountedRef.current || attempt !== uploadAttemptRef.current) return;
       const message =
         err instanceof Error
           ? err.message
@@ -96,8 +104,12 @@ export function AvatarPicker({ name, value, onChange }: AvatarPickerProps) {
       setError(message);
       toast.error(message);
     } finally {
-      if (nextUrl) URL.revokeObjectURL(nextUrl);
-      if (attempt === uploadAttemptRef.current) {
+      input.value = "";
+      if (fileInputRef.current) {
+        fileInputRef.current.value = "";
+      }
+      revokeAvatarObjectUrl(nextUrl);
+      if (isMountedRef.current && attempt === uploadAttemptRef.current) {
         setIsLoadingPhoto(false);
       }
     }
@@ -113,15 +125,19 @@ export function AvatarPicker({ name, value, onChange }: AvatarPickerProps) {
         pendingCropUrl,
         croppedAreaPixels,
       );
+      if (!isMountedRef.current) return;
       onChange({ kind: "upload", dataUrl });
       closeCropModal();
     } catch (err) {
+      if (!isMountedRef.current) return;
       const message =
         err instanceof Error ? err.message : "Failed to process image.";
       setError(message);
       toast.error(message);
     } finally {
-      setIsProcessing(false);
+      if (isMountedRef.current) {
+        setIsProcessing(false);
+      }
     }
   };
 

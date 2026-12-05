@@ -809,7 +809,7 @@ export interface NormalizedAvatarResult {
   decodeMethod: "bitmap" | "html-image";
 }
 
-function logAvatarDiagnostics(
+export function logAvatarDiagnostics(
   stage: string,
   metadata: Record<string, unknown>,
 ): void {
@@ -817,11 +817,82 @@ function logAvatarDiagnostics(
   console.debug(`[avatar:${stage}]`, metadata);
 }
 
+function inferMimeFromMagicBytes(bytes: Uint8Array): string {
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return "image/jpeg";
+  }
+  if (
+    bytes.length >= 8 &&
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47 &&
+    bytes[4] === 0x0d &&
+    bytes[5] === 0x0a &&
+    bytes[6] === 0x1a &&
+    bytes[7] === 0x0a
+  ) {
+    return "image/png";
+  }
+  if (
+    bytes.length >= 12 &&
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50
+  ) {
+    return "image/webp";
+  }
+  return "";
+}
+
+function inferUnsupportedFormatFromMagicBytes(bytes: Uint8Array): string | null {
+  if (
+    bytes.length >= 6 &&
+    bytes[0] === 0x47 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x38 &&
+    (bytes[4] === 0x37 || bytes[4] === 0x39) &&
+    bytes[5] === 0x61
+  ) {
+    return "image/gif";
+  }
+  if (
+    bytes.length >= 4 &&
+    bytes[0] === 0x25 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x44 &&
+    bytes[3] === 0x46
+  ) {
+    return "application/pdf";
+  }
+  if (
+    bytes.length >= 12 &&
+    bytes[4] === 0x66 &&
+    bytes[5] === 0x74 &&
+    bytes[6] === 0x79 &&
+    bytes[7] === 0x70
+  ) {
+    return "image/heic";
+  }
+  return null;
+}
+
+function normalizeDeclaredMime(file: File): string {
+  const raw = file.type.trim().toLowerCase();
+  if (raw === "image/jpg") return "image/jpeg";
+  return raw;
+}
+
 export function validateAvatarFile(file: File): void {
-  const mimeType = file.type.trim().toLowerCase();
+  const mimeType = normalizeDeclaredMime(file);
   const hasSupportedExtension = /\.(jpe?g|png|webp)$/i.test(file.name);
-  const hasSupportedMime =
-    ALLOWED_AVATAR_MIME_TYPES.has(mimeType) || mimeType === "image/jpg";
+  const hasSupportedMime = ALLOWED_AVATAR_MIME_TYPES.has(mimeType);
 
   // Some mobile file providers omit MIME metadata for valid JPEG/PNG/WebP files.
   // Only fall back to the filename extension when MIME type is empty.
@@ -863,8 +934,8 @@ export function computeNormalizedDimensions(
 }
 
 /**
- * Decode an image source with onload fallback for mobile browsers (such as iOS Safari)
- * where HTMLImageElement.decode() may reject even when the image loads cleanly.
+ * Decode an image source deterministically by waiting for the load event first,
+ * then warming decode() non-fatally so cold mobile browsers never reject before onload.
  */
 export async function loadAvatarImage(src: string): Promise<HTMLImageElement> {
   if (typeof window === "undefined") {
@@ -872,32 +943,37 @@ export async function loadAvatarImage(src: string): Promise<HTMLImageElement> {
   }
 
   const image = new window.Image();
-  image.decoding = "async";
 
-  // Register listeners before setting src so cached/blob loads never race ahead.
+  // Register listeners before assigning src so fast cached/blob loads never race ahead.
   const loadPromise = new Promise<void>((resolve, reject) => {
     image.onload = () => resolve();
-    image.onerror = () => reject(new Error("Image decoding failed."));
+    image.onerror = () => reject(new Error("Image load event failed."));
   });
-  // Prevent transient unhandled rejections if onerror fires before decode() settles.
   loadPromise.catch(() => {});
 
   image.src = src;
 
   try {
-    if (typeof image.decode === "function") {
-      try {
-        await image.decode();
-      } catch {
-        await loadPromise;
-      }
-    } else {
+    if (!image.complete) {
+      await loadPromise;
+    } else if (!(image.naturalWidth || image.width)) {
       await loadPromise;
     }
   } catch {
     throw new Error(
       "Could not load selected image. Try another JPEG, PNG, or WebP photo.",
     );
+  } finally {
+    image.onload = null;
+    image.onerror = null;
+  }
+
+  if (typeof image.decode === "function") {
+    try {
+      await image.decode();
+    } catch {
+      // Safari/iOS and cold WebViews may reject decode() even after onload succeeded.
+    }
   }
 
   const width = image.naturalWidth || image.width;
@@ -911,7 +987,119 @@ export async function loadAvatarImage(src: string): Promise<HTMLImageElement> {
   return image;
 }
 
-async function decodeWithImageBitmap(file: File): Promise<ImageBitmap | null> {
+async function materializeAvatarBlob(
+  file: File,
+): Promise<{ blob: Blob; detectedMime: string }> {
+  const declaredMime = normalizeDeclaredMime(file);
+
+  let buffer: ArrayBuffer;
+  try {
+    if (typeof file.arrayBuffer === "function") {
+      buffer = await file.arrayBuffer();
+    } else {
+      buffer = await new Promise<ArrayBuffer>((resolve, reject) => {
+        if (typeof FileReader !== "function") {
+          reject(new Error("FileReader is unavailable."));
+          return;
+        }
+        const reader = new FileReader();
+        const cleanup = () => {
+          reader.onload = null;
+          reader.onerror = null;
+          reader.onabort = null;
+        };
+        reader.onload = () => {
+          cleanup();
+          if (reader.result instanceof ArrayBuffer) {
+            resolve(reader.result);
+          } else {
+            reject(new Error("Could not read image bytes."));
+          }
+        };
+        reader.onerror = () => {
+          cleanup();
+          reject(new Error("Could not read image bytes."));
+        };
+        reader.onabort = () => {
+          cleanup();
+          reject(new Error("Image read was aborted."));
+        };
+        reader.readAsArrayBuffer(file);
+      });
+    }
+  } catch {
+    throw new Error(
+      "Could not read the selected image file (stage: file-read). Please select it again.",
+    );
+  }
+
+  if (!buffer || buffer.byteLength <= 0) {
+    throw new Error(
+      "Selected image file is empty or unreadable (stage: file-read).",
+    );
+  }
+
+  const bytes = new Uint8Array(buffer);
+  const unsupportedMime = inferUnsupportedFormatFromMagicBytes(bytes);
+  if (unsupportedMime) {
+    throw new Error(
+      "Unsupported file content. Please select a JPEG, PNG, or WebP image (stage: file-read).",
+    );
+  }
+
+  const magicMime = inferMimeFromMagicBytes(bytes);
+  if (declaredMime && magicMime && declaredMime !== magicMime) {
+    throw new Error(
+      "Selected file contents do not match its declared image type (stage: file-read).",
+    );
+  }
+
+  if (!declaredMime && !magicMime) {
+    throw new Error(
+      "Selected file is not a recognized JPEG, PNG, or WebP image (stage: file-read).",
+    );
+  }
+
+  const effectiveMime = magicMime || declaredMime;
+  return {
+    blob: new Blob([bytes], { type: effectiveMime }),
+    detectedMime: effectiveMime,
+  };
+}
+
+function readBlobAsDataUrl(blob: Blob): Promise<string> {
+  return new Promise<string>((resolve, reject) => {
+    if (typeof FileReader !== "function") {
+      reject(new Error("FileReader is unavailable (stage: file-read)."));
+      return;
+    }
+    const reader = new FileReader();
+    const cleanup = () => {
+      reader.onload = null;
+      reader.onerror = null;
+      reader.onabort = null;
+    };
+    reader.onload = () => {
+      cleanup();
+      if (typeof reader.result === "string" && reader.result.startsWith("data:")) {
+        resolve(reader.result);
+      } else {
+        reject(new Error("Could not read image as data URL (stage: file-read)."));
+      }
+    };
+    reader.onerror = () => {
+      cleanup();
+      reject(new Error("Could not read image as data URL (stage: file-read)."));
+    };
+    reader.onabort = () => {
+      cleanup();
+      reject(new Error("Image reading was aborted (stage: file-read)."));
+    };
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function decodeWithImageBitmap(blob: Blob): Promise<ImageBitmap | null> {
   if (typeof createImageBitmap !== "function") {
     return null;
   }
@@ -919,10 +1107,10 @@ async function decodeWithImageBitmap(file: File): Promise<ImageBitmap | null> {
   try {
     let bitmap: ImageBitmap;
     try {
-      bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+      bitmap = await createImageBitmap(blob, { imageOrientation: "from-image" });
     } catch {
       // Older mobile browsers may support single-argument createImageBitmap only.
-      bitmap = await createImageBitmap(file);
+      bitmap = await createImageBitmap(blob);
     }
 
     if (!bitmap || bitmap.width <= 0 || bitmap.height <= 0) {
@@ -936,10 +1124,10 @@ async function decodeWithImageBitmap(file: File): Promise<ImageBitmap | null> {
   }
 }
 
-function fileMayHaveTransparency(file: File): boolean {
-  const mimeType = file.type.trim().toLowerCase();
-  if (mimeType === "image/png" || mimeType === "image/webp") return true;
-  if (mimeType === "") return /\.(png|webp)$/i.test(file.name);
+function fileMayHaveTransparency(file: File, detectedMime: string): boolean {
+  const mime = detectedMime || normalizeDeclaredMime(file);
+  if (mime === "image/png" || mime === "image/webp") return true;
+  if (mime === "") return /\.(png|webp)$/i.test(file.name);
   return false;
 }
 
@@ -969,7 +1157,7 @@ function hasTransparentPixels(source: CanvasImageSource): boolean {
 function dataUrlToBlob(dataUrl: string): Blob {
   const [header, base64] = dataUrl.split(",");
   if (!header || !base64) {
-    throw new Error("Could not process selected image.");
+    throw new Error("Could not process selected image (stage: normalize).");
   }
   const mimeMatch = /data:([^;]+);base64/i.exec(header);
   const mimeType = mimeMatch?.[1] ?? "image/jpeg";
@@ -1002,9 +1190,15 @@ async function canvasToBlob(
   return dataUrlToBlob(canvas.toDataURL(mimeType, quality));
 }
 
+export function revokeAvatarObjectUrl(url: string | null | undefined): void {
+  if (url && url.startsWith("blob:")) {
+    URL.revokeObjectURL(url);
+  }
+}
+
 /**
- * Validate, decode, normalize orientation/dimensions (<= 1280px), and produce
- * a lightweight Object URL safe for low-end mobile GPU textures and Cropper.
+ * Validate, materialize file bytes, decode with deterministic fallbacks,
+ * normalize orientation/dimensions (<= 1280px), and produce a verified Cropper URL.
  */
 export async function normalizeAvatarFile(
   file: File,
@@ -1015,37 +1209,65 @@ export async function normalizeAvatarFile(
     throw new Error("Image processing is only available in the browser.");
   }
 
-  const fileMime = file.type.trim().toLowerCase() || "unknown";
+  const fileMime = normalizeDeclaredMime(file) || "unknown";
   logAvatarDiagnostics("normalize:start", {
+    fileName: file.name,
     mimeType: fileMime,
     fileSize: file.size,
   });
 
+  let currentStage = "file-read";
   let bitmap: ImageBitmap | null = null;
   let rawObjectUrl: string | null = null;
   let normalizedUrl: string | null = null;
   const canvas = document.createElement("canvas");
 
   try {
-    let source: CanvasImageSource;
+    const { blob: sourceBlob, detectedMime } = await materializeAvatarBlob(file);
+
+    currentStage = "decode";
+    let source: CanvasImageSource | null = null;
     let originalWidth = 0;
     let originalHeight = 0;
     let decodeMethod: "bitmap" | "html-image" = "bitmap";
 
-    bitmap = await decodeWithImageBitmap(file);
+    bitmap = await decodeWithImageBitmap(sourceBlob);
     if (bitmap) {
       source = bitmap;
       originalWidth = bitmap.width;
       originalHeight = bitmap.height;
     } else {
       decodeMethod = "html-image";
-      rawObjectUrl = URL.createObjectURL(file);
-      const img = await loadAvatarImage(rawObjectUrl);
-      source = img;
-      originalWidth = img.naturalWidth || img.width;
-      originalHeight = img.naturalHeight || img.height;
+      try {
+        rawObjectUrl = URL.createObjectURL(sourceBlob);
+        const img = await loadAvatarImage(rawObjectUrl);
+        source = img;
+        originalWidth = img.naturalWidth || img.width;
+        originalHeight = img.naturalHeight || img.height;
+      } catch (blobErr) {
+        if (rawObjectUrl) {
+          revokeAvatarObjectUrl(rawObjectUrl);
+          rawObjectUrl = null;
+        }
+        try {
+          const dataUrl = await readBlobAsDataUrl(sourceBlob);
+          const img = await loadAvatarImage(dataUrl);
+          source = img;
+          originalWidth = img.naturalWidth || img.width;
+          originalHeight = img.naturalHeight || img.height;
+        } catch {
+          throw blobErr instanceof Error
+            ? new Error(
+                `Could not load selected image (stage: decode). Try another JPEG, PNG, or WebP photo.`,
+              )
+            : new Error(
+                "Could not load selected image (stage: decode). Try another JPEG, PNG, or WebP photo.",
+              );
+        }
+      }
     }
 
+    currentStage = "normalize";
     const { width, height } = computeNormalizedDimensions(
       originalWidth,
       originalHeight,
@@ -1056,11 +1278,11 @@ export async function normalizeAvatarFile(
 
     const ctx = canvas.getContext("2d");
     if (!ctx) {
-      throw new Error("Canvas image processing is unavailable.");
+      throw new Error("Canvas image processing is unavailable (stage: normalize).");
     }
 
     const preserveAlpha =
-      fileMayHaveTransparency(file) && hasTransparentPixels(source);
+      fileMayHaveTransparency(file, detectedMime) && hasTransparentPixels(source);
     const outputMime = preserveAlpha ? "image/png" : "image/jpeg";
 
     if (!preserveAlpha) {
@@ -1076,7 +1298,7 @@ export async function normalizeAvatarFile(
     bitmap?.close?.();
     bitmap = null;
     if (rawObjectUrl) {
-      URL.revokeObjectURL(rawObjectUrl);
+      revokeAvatarObjectUrl(rawObjectUrl);
       rawObjectUrl = null;
     }
 
@@ -1085,9 +1307,19 @@ export async function normalizeAvatarFile(
       outputMime,
       NORMALIZE_QUALITY,
     );
-    normalizedUrl = URL.createObjectURL(normalizedBlob);
 
-    await loadAvatarImage(normalizedUrl);
+    currentStage = "verify";
+    normalizedUrl = URL.createObjectURL(normalizedBlob);
+    try {
+      await loadAvatarImage(normalizedUrl);
+    } catch {
+      revokeAvatarObjectUrl(normalizedUrl);
+      normalizedUrl = null;
+      // Fallback for WebViews/PWAs where freshly created blob: URLs fail in <img> on first load.
+      const fallbackDataUrl = await readBlobAsDataUrl(normalizedBlob);
+      await loadAvatarImage(fallbackDataUrl);
+      normalizedUrl = fallbackDataUrl;
+    }
 
     const result: NormalizedAvatarResult = {
       objectUrl: normalizedUrl,
@@ -1102,6 +1334,7 @@ export async function normalizeAvatarFile(
 
     normalizedUrl = null;
     logAvatarDiagnostics("normalize:ready", {
+      fileName: file.name,
       decodeMethod: result.decodeMethod,
       originalWidth: result.originalWidth,
       originalHeight: result.originalHeight,
@@ -1113,24 +1346,24 @@ export async function normalizeAvatarFile(
 
     return result;
   } catch (err) {
-    if (normalizedUrl) {
-      URL.revokeObjectURL(normalizedUrl);
-    }
+    revokeAvatarObjectUrl(normalizedUrl);
+    const reason = err instanceof Error ? err.message : "Unknown error";
     logAvatarDiagnostics("normalize:error", {
+      fileName: file.name,
       mimeType: fileMime,
       fileSize: file.size,
-      error: err instanceof Error ? err.message : "Unknown error",
+      stage: currentStage,
+      error: reason,
     });
-    throw err instanceof Error
-      ? err
-      : new Error(
-          "Could not load selected image. Try another JPEG, PNG, or WebP photo.",
-        );
+    if (err instanceof Error) {
+      throw err;
+    }
+    throw new Error(
+      `Could not load selected image (stage: ${currentStage}). Try another JPEG, PNG, or WebP photo.`,
+    );
   } finally {
     bitmap?.close?.();
-    if (rawObjectUrl) {
-      URL.revokeObjectURL(rawObjectUrl);
-    }
+    revokeAvatarObjectUrl(rawObjectUrl);
     canvas.width = 0;
     canvas.height = 0;
   }
@@ -1221,6 +1454,6 @@ export async function processUploadedAvatarFile(file: File): Promise<string> {
       height: cropSize,
     });
   } finally {
-    URL.revokeObjectURL(normalized.objectUrl);
+    revokeAvatarObjectUrl(normalized.objectUrl);
   }
 }
