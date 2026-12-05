@@ -246,14 +246,14 @@ export function HomePage({
 
   return (
     <div
-      className="min-h-screen bg-background flex flex-col"
+      className="h-screen h-dvh overflow-hidden bg-background flex flex-col"
       onTouchStart={handleEdgeTouchStart}
       onTouchMove={handleEdgeTouchMove}
       onTouchEnd={handleEdgeTouchEnd}
       onTouchCancel={handleEdgeTouchEnd}
     >
       {/* Header */}
-      <header className="bg-background border-b border-border">
+      <header className="shrink-0 bg-background border-b border-border">
         {/* Top Branded Header Bar */}
         <div className="safe-top aurora-header border-b border-border/80">
           <div className="flex items-center gap-3.5 px-5 py-4 sm:gap-4 sm:px-6">
@@ -322,7 +322,7 @@ export function HomePage({
       </header>
 
       {/* Summary strip - Compact */}
-      <div className="aurora-balance grid grid-cols-3 gap-2 border-b border-border px-4 py-2">
+      <div className="shrink-0 aurora-balance grid grid-cols-3 gap-2 border-b border-border px-4 py-2">
         <div className="text-center">
           <p className="text-[9px] text-muted-foreground mb-0.5 uppercase tracking-wider">
             Lena
@@ -352,7 +352,7 @@ export function HomePage({
       </div>
 
       {/* Content */}
-      <div className="flex-1 px-4 py-3">
+      <div className="app-scrollbar flex-1 min-h-0 overflow-y-auto overscroll-y-contain px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))]">
         {filteredMembers.length === 0 ? (
           <div className="text-center py-16">
             <div className="w-12 h-12 rounded-2xl bg-muted flex items-center justify-center mx-auto mb-3">
