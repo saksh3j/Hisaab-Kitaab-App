@@ -26,8 +26,17 @@ export function AvatarCropModal({
   const [zoom, setZoom] = useState(1);
   const [croppedAreaPixels, setCroppedAreaPixels] = useState<Area | null>(null);
   const [isVisible, setIsVisible] = useState(false);
-  const [isMediaLoaded, setIsMediaLoaded] = useState(false);
-  const [mediaError, setMediaError] = useState(false);
+  const [mediaState, setMediaState] = useState<{
+    source: string;
+    status: "loaded" | "error";
+  } | null>(null);
+
+  // Derive the media status from its source. This avoids an effect resetting a
+  // fast onMediaLoaded callback after the cropper has already rendered the image.
+  const isMediaLoaded =
+    mediaState?.source === imageSrc && mediaState.status === "loaded";
+  const mediaError =
+    mediaState?.source === imageSrc && mediaState.status === "error";
 
   useBackHandler(isOpen, () => {
     if (!isApplying) onCancel();
@@ -36,14 +45,10 @@ export function AvatarCropModal({
   useEffect(() => {
     if (!isOpen || !imageSrc) {
       setIsVisible(false);
-      setIsMediaLoaded(false);
-      setMediaError(false);
       return;
     }
 
     setIsVisible(false);
-    setIsMediaLoaded(false);
-    setMediaError(false);
     setCrop({ x: 0, y: 0 });
     setZoom(1);
     setCroppedAreaPixels(null);
@@ -57,16 +62,16 @@ export function AvatarCropModal({
   );
 
   const handleMediaLoaded = useCallback(() => {
-    setMediaError(false);
-    setIsMediaLoaded(true);
+    if (!imageSrc) return;
+    setMediaState({ source: imageSrc, status: "loaded" });
     requestAnimationFrame(() => setIsVisible(true));
-  }, []);
+  }, [imageSrc]);
 
   const handleMediaError = useCallback(() => {
-    setIsMediaLoaded(false);
-    setMediaError(true);
+    if (!imageSrc) return;
+    setMediaState({ source: imageSrc, status: "error" });
     setIsVisible(true);
-  }, []);
+  }, [imageSrc]);
 
   if (!isOpen || !imageSrc || typeof document === "undefined") {
     return null;
