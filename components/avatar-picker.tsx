@@ -11,6 +11,7 @@ import {
   createCroppedAvatarDataUrl,
   getDefaultAvatarForName,
   validateAvatarFile,
+  loadAvatarImage,
 } from "@/lib/avatar";
 import { Avatar } from "@/components/avatar";
 import { AvatarCropModal } from "@/components/avatar-crop-modal";
@@ -24,20 +25,18 @@ interface AvatarPickerProps {
 export function AvatarPicker({ name, value, onChange }: AvatarPickerProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const pendingCropUrlRef = useRef<string | null>(null);
+  const uploadAttemptRef = useRef(0);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [isLoadingPhoto, setIsLoadingPhoto] = useState(false);
   const [error, setError] = useState("");
   const [pendingCropUrl, setPendingCropUrl] = useState<string | null>(null);
 
   useEffect(() => {
-    pendingCropUrlRef.current = pendingCropUrl;
-  }, [pendingCropUrl]);
-
-  useEffect(() => {
     return () => {
-      if (pendingCropUrlRef.current) {
-        URL.revokeObjectURL(pendingCropUrlRef.current);
-        pendingCropUrlRef.current = null;
-      }
+      uploadAttemptRef.current += 1;
+      const currentUrl = pendingCropUrlRef.current;
+      pendingCropUrlRef.current = null;
+      if (currentUrl) URL.revokeObjectURL(currentUrl);
     };
   }, []);
 
@@ -56,30 +55,48 @@ export function AvatarPicker({ name, value, onChange }: AvatarPickerProps) {
         : AVATAR_PRESETS[0];
 
   const closeCropModal = () => {
-    setPendingCropUrl((current) => {
-      if (current) URL.revokeObjectURL(current);
-      return null;
-    });
+    const currentUrl = pendingCropUrlRef.current;
+    pendingCropUrlRef.current = null;
+    setPendingCropUrl(null);
+    if (currentUrl) URL.revokeObjectURL(currentUrl);
   };
 
-  const handlePhotoSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePhotoSelect = async (
+    event: React.ChangeEvent<HTMLInputElement>,
+  ) => {
     const file = event.target.files?.[0];
     event.target.value = "";
-    if (!file) return;
+    if (!file || isLoadingPhoto || isProcessing) return;
 
+    const attempt = ++uploadAttemptRef.current;
+    let nextUrl: string | null = null;
     setError("");
+    setIsLoadingPhoto(true);
+
     try {
       validateAvatarFile(file);
-      const nextUrl = URL.createObjectURL(file);
-      setPendingCropUrl((previous) => {
-        if (previous) URL.revokeObjectURL(previous);
-        return nextUrl;
-      });
+      nextUrl = URL.createObjectURL(file);
+      await loadAvatarImage(nextUrl);
+
+      if (attempt !== uploadAttemptRef.current) return;
+
+      const previousUrl = pendingCropUrlRef.current;
+      pendingCropUrlRef.current = nextUrl;
+      setPendingCropUrl(nextUrl);
+      nextUrl = null;
+      if (previousUrl) URL.revokeObjectURL(previousUrl);
     } catch (err) {
       const message =
-        err instanceof Error ? err.message : "Failed to load selected image.";
+        err instanceof Error
+          ? err.message
+          : "Could not load selected image. Try another JPEG, PNG, or WebP photo.";
       setError(message);
       toast.error(message);
+    } finally {
+      if (nextUrl) URL.revokeObjectURL(nextUrl);
+      if (attempt === uploadAttemptRef.current) {
+        setIsLoadingPhoto(false);
+      }
     }
   };
 
@@ -126,12 +143,12 @@ export function AvatarPicker({ name, value, onChange }: AvatarPickerProps) {
           />
           <button
             type="button"
-            disabled={isProcessing}
+            disabled={isProcessing || isLoadingPhoto}
             onClick={() => fileInputRef.current?.click()}
             className="inline-flex items-center gap-1.5 rounded-full border border-border bg-muted/60 px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted active:scale-95 disabled:opacity-50"
           >
             <ImagePlus className="h-3.5 w-3.5" />
-            <span>{isProcessing ? "Processing..." : "Upload Photo"}</span>
+            <span>{isProcessing ? "Processing..." : isLoadingPhoto ? "Loading photo..." : "Upload Photo"}</span>
           </button>
 
           {value?.kind === "upload" && (
