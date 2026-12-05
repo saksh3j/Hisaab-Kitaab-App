@@ -42,6 +42,24 @@ describe("Avatar Upload Validation & Persistence", () => {
     expect(() => validateAvatarFile(huge)).toThrow(/10 MB/i);
   });
 
+  it("accepts supported image extensions when mobile providers omit MIME metadata", () => {
+    const jpeg = new File([new Uint8Array(512)], "camera-photo.jpg", { type: "" });
+    const png = new File([new Uint8Array(512)], "camera-photo.png", { type: "" });
+    const webp = new File([new Uint8Array(512)], "camera-photo.webp", { type: "" });
+
+    expect(() => validateAvatarFile(jpeg)).not.toThrow();
+    expect(() => validateAvatarFile(png)).not.toThrow();
+    expect(() => validateAvatarFile(webp)).not.toThrow();
+  });
+
+  it("does not trust a supported extension when the browser reports an unsupported MIME type", () => {
+    const unsupported = new File([new Uint8Array(512)], "photo.jpg", {
+      type: "image/heic",
+    });
+
+    expect(() => validateAvatarFile(unsupported)).toThrow(/JPEG, PNG, or WebP/i);
+  });
+
   it("preserves cropped WebP and JPEG avatar data URLs through Backup & Restore", () => {
     const croppedUserAvatar = {
       kind: "upload" as const,
